@@ -13,3 +13,83 @@
 
 .res-profesional-selector { display: flex; gap: var(--space-3); align-items: end; margin-bottom: var(--space-3); flex-wrap: wrap; }
 .res-profesional-selector .field { flex: 1 1 240px; }
+
+/* Lista «Niños y niñas» (E6-03), según el «Directory» de la referencia: una fila por niño con
+   el color de su carpeta a la izquierda, iniciales, nombre, sala, código y acciones. */
+.ninos-filtros {
+  display: grid; grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr)) auto;
+  gap: var(--space-4); align-items: start; padding: var(--space-5) var(--space-6);
+}
+.ninos-filtros__acciones { display: flex; gap: var(--space-3); padding-top: calc(1.5rem + var(--space-2)); }
+.ninos-cuenta { font: var(--text-meta); color: var(--color-text-secondary); }
+
+.ninos { list-style: none; display: flex; flex-direction: column; gap: var(--space-3); }
+.nino {
+  --sala: var(--color-border-strong); --sala-bg: var(--color-surface-subtle);
+  position: relative; display: grid; align-items: center; gap: var(--space-4);
+  grid-template-columns: 3rem minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, .7fr) auto;
+  padding: var(--space-4) var(--space-5) var(--space-4) calc(var(--space-5) + 6px);
+  background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-xs); overflow: visible;
+}
+/* La franja de color de la carpeta. */
+.nino::before {
+  content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 6px;
+  background: var(--sala); border-radius: var(--radius-lg) 0 0 var(--radius-lg);
+}
+.nino--sala_cuna_menor { --sala: var(--color-sala-menor); --sala-bg: var(--color-sala-menor-bg); }
+.nino--sala_cuna_mayor { --sala: var(--color-sala-mayor); --sala-bg: var(--color-sala-mayor-bg); }
+.nino--heterogeneo { --sala: var(--color-sala-hetero); --sala-bg: var(--color-sala-hetero-bg); }
+.nino__iniciales {
+  width: 3rem; height: 3rem; border-radius: 50%; display: grid; place-items: center;
+  background: var(--sala-bg); color: var(--color-text); font: 700 1rem/1 var(--font-sans);
+}
+.nino__datos { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.nino__nombre { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); font: 700 1.125rem/1.4 var(--font-sans); }
+.nino__nombre a { color: var(--color-text); text-decoration: none; }
+.nino__nombre a:hover { color: var(--color-primary); text-decoration: underline; }
+.nino__detalle { font: var(--text-meta); color: var(--color-text-secondary); }
+.nino__sala { display: flex; align-items: center; gap: var(--space-2); }
+.nino__punto { flex: none; width: 14px; height: 14px; border-radius: 50%; background: var(--sala); box-shadow: 0 0 0 2px var(--sala-bg); }
+.nino__sala, .nino__codigo { font: 500 1rem/1.3 var(--font-sans); }
+.nino__codigo { font-family: var(--font-mono); }
+.nino__etiqueta {
+  display: block; margin-bottom: 2px;
+  font: var(--text-overline); text-transform: uppercase; letter-spacing: .04em; color: var(--color-text-secondary);
+}
+.nino__acciones { display: flex; align-items: center; gap: var(--space-2); justify-self: end; }
+.nino__mas { position: relative; }
+.nino__mas > summary { list-style: none; }
+.nino__mas > summary::-webkit-details-marker { display: none; }
+.nino__menu {
+  position: absolute; right: 0; top: calc(100% + var(--space-1)); z-index: 20; min-width: 15rem;
+  display: flex; flex-direction: column; padding: var(--space-2);
+  background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-lg); box-shadow: var(--shadow-md);
+}
+.nino__menu a {
+  display: flex; align-items: center; min-height: var(--control-h); padding: 0 var(--space-3);
+  border-radius: var(--radius-md); color: var(--color-text); text-decoration: none;
+}
+@media (hover: hover) and (pointer: fine) { .nino__menu a:hover { background: var(--color-surface-subtle); } }
+
+@media (max-width: 900px) {
+  .ninos-filtros { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .ninos-filtros .field:first-child { grid-column: 1 / -1; }
+  .ninos-filtros__acciones { grid-column: 1 / -1; padding-top: 0; }
+  .nino {
+    grid-template-columns: 3rem minmax(0, 1fr) auto;
+    grid-template-areas: "ini datos datos" "ini sala codigo" "acc acc acc";
+  }
+  .nino__iniciales { grid-area: ini; align-self: start; }
+  .nino__datos { grid-area: datos; }
+  .nino__sala { grid-area: sala; }
+  .nino__codigo { grid-area: codigo; justify-self: end; text-align: right; }
+  .nino__acciones { grid-area: acc; justify-self: stretch; }
+  .nino__acciones > .btn { flex: 1; }
+}
+@media (max-width: 600px) {
+  .ninos-filtros { grid-template-columns: minmax(0, 1fr); padding: var(--space-4); }
+  .nino { gap: var(--space-3); padding: var(--space-4) var(--space-4) var(--space-4) calc(var(--space-4) + 6px); }
+  .nino__iniciales { width: 2.5rem; height: 2.5rem; }
+  .nino { grid-template-columns: 2.5rem minmax(0, 1fr) auto; }
+}

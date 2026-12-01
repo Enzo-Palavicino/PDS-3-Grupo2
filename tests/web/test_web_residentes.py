@@ -91,7 +91,9 @@ def test_validacion_no_crea_filas(cliente, entrar, csrf, sesion, cambios):
 def test_profesional_no_administra(cliente, entrar, csrf):
     entrar("pediatra")
     token = csrf("/borradores")
-    for ruta in ("/residentes", "/residentes/nuevo", "/residentes/1/editar"):
+    # La lista «Niños y niñas» sí es suya (E6-03), filtrada a sus asignados.
+    assert cliente.get("/residentes").status_code == 200
+    for ruta in ("/residentes/nuevo", "/residentes/1/editar"):
         assert cliente.get(ruta).status_code == 403
     for ruta in ("/residentes/nuevo", "/residentes/1/editar", "/residentes/1/estado"):
         assert cliente.post(ruta, data={**DATOS, "csrf": token}).status_code == 403
@@ -110,10 +112,10 @@ def test_filtros(cliente, entrar):
         "/residentes",
         params={"buscar": "RES-02", "nivel": "sala_cuna_menor", "estado": "activo"},
     )
-    assert pagina.status_code == 200 and "1 de 4 residentes" in pagina.text
+    assert pagina.status_code == 200 and "1 de 4 niños y niñas" in pagina.text
     assert "Emilia" in pagina.text and "Martina" not in pagina.text
     assert (
-        "2 de 4 residentes"
+        "2 de 4 niños y niñas"
         in cliente.get("/residentes", params={"buscar": "tomas"}).text
     )
     assert (
