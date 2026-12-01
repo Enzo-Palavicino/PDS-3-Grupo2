@@ -9,6 +9,7 @@ from datetime import date
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import RedirectResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -20,7 +21,6 @@ from app.modelos import (
     EstadoAtencion,
     EstadoBorrador,
     Profesional,
-    Residente,
     Rol,
     TipoActor,
     TipoAdjunto,
@@ -34,7 +34,6 @@ from app.nucleo.permisos import (
     puede_registrar_atencion,
     puede_suspender_tratamiento,
     puede_ver_ficha,
-    residentes_asignados,
 )
 from app.nucleo.tratamientos import hoy_en_chile, tratamientos_del_residente
 from app.web.autenticacion import SesionBD, exigir_rol
@@ -49,19 +48,10 @@ PersonalClinico = Annotated[
 
 
 @router.get("/fichas")
-def listar(request: Request, sesion: SesionBD, usuario: PersonalClinico):
-    """Las fichas que el usuario puede abrir: todas para la encargada de salud; para un
-    profesional, solo las de sus residentes asignados."""
-    consulta = select(Residente).order_by(Residente.apellidos, Residente.nombres)
-    if usuario.rol == Rol.PROFESIONAL:
-        consulta = consulta.where(Residente.id.in_(residentes_asignados(usuario.profesional_id)))
-    return pagina(
-        request,
-        "fichas.html",
-        usuario=usuario,
-        residentes=list(sesion.scalars(consulta)),
-        hoy=hoy_en_chile(),
-    )
+def listar():
+    """«Fichas» y «Residentes» se juntaron en la lista «Niños y niñas» (E6-03): los enlaces
+    antiguos siguen funcionando."""
+    return RedirectResponse("/residentes", status_code=303)
 
 
 # El convertidor int evita que esta ruta capture /residentes/nuevo, que pertenece a E2-01.
