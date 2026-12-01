@@ -6,7 +6,10 @@ from app.proveedores.llm.fake import ProveedorLLMFake
 from app.proveedores.llm.openai import ProveedorLLMOpenAI
 
 
-def crear_proveedor_llm(config: Config) -> ProveedorLLM:
+def crear_proveedor_llm(config: Config, *, timeout: float = 60, max_retries: int = 2) -> ProveedorLLM:
     if config.llm_provider == "openai":
-        return ProveedorLLMOpenAI(config.openai_api_key.get_secret_value(), config.llm_model)
+        return ProveedorLLMOpenAI(
+            config.openai_api_key.get_secret_value(), config.llm_model,
+            timeout=timeout, max_retries=max_retries,
+        )
     return ProveedorLLMFake()

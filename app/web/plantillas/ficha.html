@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {%- from "ui/encabezados.html" import page_header, section_header, back_link -%}
 {%- from "ui/avisos.html" import alert, empty_state -%}
-{%- from "ui/botones.html" import link_button -%}
+{%- from "ui/botones.html" import button, link_button -%}
 {%- from "ui/etiquetas.html" import badge, channel_name, capitalizar -%}
 {%- from "dominio/tratamientos.html" import lista_de_tratamientos -%}
 {%- from "dominio/firma.html" import firma_de_atencion -%}
@@ -55,6 +55,28 @@
 
 <section class="section card" aria-labelledby="resumen">
   {{ section_header("Resumen", id="resumen") }}
+  <div id="resumen-ia" class="ficha-resumen-ia">
+    <form method="post" action="/residentes/{{ residente.id }}/resumen-ia#resumen-ia" data-enviando="Generando resumen…">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <label class="field" for="periodo-ia">
+        <span class="field__label">Período del resumen con IA</span>
+        <select id="periodo-ia" class="field__control" name="periodo">
+          <option value="1"{% if periodo_ia == "1" %} selected{% endif %}>Último mes</option>
+          <option value="3"{% if periodo_ia == "3" %} selected{% endif %}>Últimos tres meses</option>
+        </select>
+      </label>
+      {{ button("Resumir", "secondary") }}
+    </form>
+    {% if aviso_ia %}<p role="status">{{ aviso_ia }}</p>{% endif %}
+    {% if frases_ia %}
+    <p role="status"><strong>Generado por IA: revisa el historial</strong></p>
+    <ul>
+      {% for frase, fecha in frases_ia %}
+      <li>{{ frase.texto }} <a href="#atencion-{{ frase.atencion_id }}">Atención del {{ fecha.strftime("%d-%m-%Y") }}</a></li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+  </div>
   <div class="ficha-resumen">
     <div>
       <h3>Alergias</h3>

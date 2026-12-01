@@ -80,6 +80,7 @@ def crear_app(config: Config | None = None) -> FastAPI:
         aplicacion.state.worker = None
         aplicacion.state.worker_documentos = None
         aplicacion.state.webhook_whatsapp = None
+        aplicacion.state.llm_resumen = crear_proveedor_llm(config, timeout=20, max_retries=0)
 
         polling = worker = None
         cliente_kapso = None
