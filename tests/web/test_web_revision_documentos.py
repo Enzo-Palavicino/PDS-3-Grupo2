@@ -5,12 +5,19 @@ import pytest
 from sqlalchemy import func, select
 from starlette.datastructures import FormData
 
-from app.modelos import Adjunto, Atencion, EstadoDocumento, UsuarioWeb
+from app.modelos import (
+    Adjunto,
+    Atencion,
+    DocumentoHistorico,
+    EstadoDocumento,
+    UsuarioWeb,
+)
 from app.nucleo.digitalizacion import procesar_documento
 from app.nucleo.documentos import subir_documento
 from app.web.formulario_documentos import campos_del_formulario, filas_de_edicion
 from tests.nucleo.test_digitalizacion import CAMPOS, TEXTO, lector
 from tests.web.test_web_adjuntos import PNG
+from tests.web.test_web_digitalizacion import subir
 
 
 @pytest.fixture
@@ -160,10 +167,58 @@ def test_vista_previa_pdf_no_modifica_original(cliente, entrar, documento, sesio
 
 def test_enlaces_de_revision_en_seguimiento_y_ficha(cliente, entrar, documento):
     entrar("encargada_salud")
-    for url in ("/digitalizacion?residente_id=2", "/residentes/2"):
+    for url in ("/digitalizacion?residente_id=2&revisar=1", "/residentes/2"):
         respuesta = cliente.get(url)
         assert f'href="/digitalizacion/{documento.id}"' in respuesta.text
     assert cliente.get("/digitalizacion/999999").status_code == 404
+
+
+@pytest.mark.parametrize("fecha", ["2016-08-12", "2026-12-02"])
+def test_revisa_en_orden_muestra_avisos_y_retoma_avance(
+    cliente, entrar, csrf, sesion, crear_pdf, monkeypatch, fecha,
+):
+    monkeypatch.setattr("app.web.digitalizacion.hoy_en_chile", lambda: date(2026, 12, 1))
+    entrar("encargada_salud")
+    carga = subir(cliente, [('archivos', ('escaneo.pdf', crear_pdf(2)))])
+    assert carga.status_code == 200
+    url_carga = str(carga.url)
+    assert subir(cliente, residente_id=3).status_code == 200
+    primera, segunda, otro_nino = sesion.scalars(
+        select(DocumentoHistorico).order_by(DocumentoHistorico.id)
+    ).all()
+    texto = f"Emilia Soto. Martina Rojas. Fecha {fecha}. Observaciones [ilegible]."
+    procesar_documento(sesion, primera.id, lector(texto, {
+        "fecha_atencion": {"valor": fecha, "fragmento": f"Fecha {fecha}"},
+        "tipo_pagina": "indicaciones_medicas",
+    }))
+    procesar_documento(sesion, segunda.id, lector(campos={"tipo_pagina": "receta"}))
+    procesar_documento(sesion, otro_nino.id, lector(campos={}))
+    vista = cliente.get(f"/digitalizacion/{primera.id}")
+    assert "Página 1 de 2" in vista.text
+    assert "Confirma la fecha del documento" in vista.text
+    assert "La página puede mencionar a otro niño o niña" in vista.text
+    assert "Ver detalles" in vista.text and "[ilegible]" in vista.text
+    assert "Seguir después" in vista.text
+    assert 'data-salida-sugerida="atencion"' in vista.text
+    assert 'name="salida-pagina" class="dig-salida" open' in vista.text
+    token = csrf()
+    siguiente = cliente.post(
+        f"/digitalizacion/{primera.id}/descartar",
+        data={"csrf": token, "motivo": "Pertenece a otra carpeta"},
+    )
+    assert siguiente.url.path == f"/digitalizacion/{segunda.id}"
+    assert "Página 2 de 2" in siguiente.text and "Página 2 del PDF" in siguiente.text
+    assert 'data-salida-sugerida="documento"' in siguiente.text
+    assert 'name="salida-pagina" class="dig-salida" open' not in siguiente.text
+    assert "2 de 2 listas" in cliente.get(url_carga).text
+    pendiente = cliente.get('/digitalizacion/estados?residente_id=2').json()["avance"]["primera"]
+    assert pendiente == segunda.id
+    final = cliente.post(
+        f"/digitalizacion/{segunda.id}/descartar",
+        data={"csrf": token, "motivo": "Página ficticia repetida"},
+    )
+    assert str(final.url) == url_carga
+    assert "Ya revisaste todas las páginas de esta carga" in final.text
 
 
 def test_quitar_y_agregar_filas_no_reasigna_fragmentos():

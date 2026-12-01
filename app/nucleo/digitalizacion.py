@@ -24,6 +24,7 @@ from app.modelos import (
     Residente,
 )
 from app.nucleo.adjuntos import detectar_mime
+from app.nucleo.documentos import MAXIMO_LOTE_BYTES
 from app.nucleo.extraccion import ZONA_HORARIA, Ambiguedad, Campo, extraer_registro
 from app.nucleo.pdf import imagen_del_pdf
 from app.nucleo.seudonimizacion import normalizar
@@ -31,6 +32,7 @@ from app.proveedores.llm.base import ErrorLLM, ProveedorLLM
 
 logger = logging.getLogger(__name__)
 ESTADOS_PENDIENTES = (EstadoDocumento.SUBIDO, EstadoDocumento.LEIDO)
+OTRO_RESIDENTE = "El texto nombra a otro residente; verifica el original."
 
 
 def procesar_documento(sesion: Session, documento_id: int, llm: ProveedorLLM) -> None:
@@ -45,7 +47,7 @@ def procesar_documento(sesion: Session, documento_id: int, llm: ProveedorLLM) ->
         if adjunto is None or adjunto.residente_id != documento.residente_id:
             raise ValueError("El original no corresponde al documento.")
         contenido = adjunto.contenido
-        mime = detectar_mime(contenido)
+        mime = detectar_mime(contenido, maximo_bytes=MAXIMO_LOTE_BYTES)
         cerrar_transaccion(sesion)
         if mime == "application/pdf":
             contenido, mime = imagen_del_pdf(contenido), "image/png"
@@ -70,13 +72,14 @@ def procesar_documento(sesion: Session, documento_id: int, llm: ProveedorLLM) ->
     )
     cerrar_transaccion(sesion)
     resultado = extraer_registro(
-        documento.texto_leido, residentes, "no informada; documento histórico", referencia, llm
+        documento.texto_leido, residentes, "no informada; documento histórico", referencia, llm,
+        pagina_historica=True,
     )
     registro = resultado.registro
     ambiguedades = [a for a in registro.ambiguedades if a.campo != "residente"]
-    if resultado.residente_id is not None and resultado.residente_id != documento.residente_id:
+    if any(residente.codigo not in mencion.codigos for mencion in resultado.menciones):
         ambiguedades.append(Ambiguedad(
-            campo="residente", motivo="El texto nombra a otro residente; verifica el original."
+            campo="residente", motivo=OTRO_RESIDENTE,
         ))
     elif resultado.residente_id is None:
         ambiguedades.append(Ambiguedad(
@@ -103,7 +106,7 @@ def procesar_documento(sesion: Session, documento_id: int, llm: ProveedorLLM) ->
         sesion, documento.residente_id, fecha,
         [dato.valor for dato in registro.diagnosticos if dato.valor],
     )
-    documento.campos = registro.model_dump(exclude={"es_consulta", "ambiguedades"})
+    documento.campos = registro.model_dump(exclude={"es_consulta", "ambiguedades", "tipo_pagina"})
     documento.ambiguedades = [a.model_dump() for a in ambiguedades]
     documento.entrada_seudonimizada = resultado.entrada
     documento.salida = resultado.salida

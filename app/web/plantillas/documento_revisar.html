@@ -2,29 +2,75 @@
 {% from "ui/encabezados.html" import page_header, back_link %}
 {% from "ui/formularios.html" import csrf_field, field %}
 {% from "ui/avisos.html" import alert %}
-{% block titulo %}Revisar documento #{{ documento.id }}{% endblock %}
+{% from "ui/botones.html" import link_button %}
+{% macro campo(seccion, fila, nombre, etiqueta, tipo, dudosa=false) %}
+<label class="field{{ ' dig-fecha-dudosa' if dudosa }}">
+  <span class="field__label">{{ etiqueta }}</span>
+  {% if tipo == "textarea" %}
+  <textarea class="field__control" name="{{ seccion.clave }}.{{ nombre }}" rows="2">{{ fila.valores[nombre] }}</textarea>
+  {% else %}
+  <input class="field__control" type="{{ tipo }}" name="{{ seccion.clave }}.{{ nombre }}" value="{{ fila.valores[nombre] }}"{% if tipo == "number" %} step="any" min="0"{% endif %}{% if dudosa %} aria-describedby="aviso-fecha"{% endif %}>
+  {% endif %}
+</label>
+{% endmacro %}
+{% macro grupo(seccion, fecha_por_confirmar) %}
+<fieldset class="dig-grupo">
+  <legend>{{ seccion.etiqueta }}</legend>
+  <div class="dig-filas">
+  {% for fila in seccion.filas %}
+    <div class="dig-fila">
+      <div class="dig-campos">
+      {% for nombre, etiqueta, tipo in seccion.columnas if fila.valores[nombre] != "" or not fila.con_datos %}
+        {{ campo(seccion, fila, nombre, etiqueta, tipo, fecha_por_confirmar and seccion.clave == "fecha_atencion") }}
+      {% endfor %}
+      </div>
+      {% if fila.con_datos and seccion.columnas | length > 1 and "" in fila.valores.values() %}
+      <details>
+        <summary>Completar otros campos</summary>
+        <div class="dig-campos">
+        {% for nombre, etiqueta, tipo in seccion.columnas if fila.valores[nombre] == "" %}
+          {{ campo(seccion, fila, nombre, etiqueta, tipo) }}
+        {% endfor %}
+        </div>
+      </details>
+      {% endif %}
+      <blockquote class="dig-evidencia{{ ' dig-ilegible' if '[ilegible]' in (fila.fragmento or '') | lower else '' }}"{% if not fila.fragmento %} hidden{% endif %}>{{ fila.fragmento or "" }}</blockquote>
+      {% if seccion.lista %}<button type="button" class="btn btn--neutral dig-quitar" hidden>Quitar dato</button>{% endif %}
+    </div>
+  {% endfor %}
+  </div>
+  {% if seccion.lista %}<button type="button" class="btn btn--neutral dig-agregar" hidden>Añadir dato</button>{% endif %}
+</fieldset>
+{% endmacro %}
+{% block titulo %}{{ titulo_revision or "Revisar documento" }}{% endblock %}
 {% block contenido %}
-{{ back_link("/digitalizacion?residente_id=" ~ residente.id, "Documentos históricos") }}
-{{ page_header("Revisar documento #" ~ documento.id, residente.codigo ~ " · " ~ residente.nombres ~ " " ~ residente.apellidos) }}
 <style>{% include "estilos/revision_documentos.css" %}</style>
-<p><strong>{{ estado }}</strong> · {{ documento.tipo_documento or "Sin tipo" }} · Subido el {{ documento.subido_en | hora_chile }}</p>
-{% if error %}{% call alert("danger", role="alert") %}{{ error }}{% endcall %}{% endif %}
-{% call alert("warning") %}
-La IA puede equivocarse, especialmente en fechas. Compara cada valor con el original.
-La fecha original y el residente no se deducen de la fecha de carga.
-La verificación de un registro histórico no es una firma médica nueva.
+{{ back_link(volver_a_carpeta or ("/digitalizacion?residente_id=" ~ residente.id), "Digitalizar documentos") }}
+{% call page_header(titulo_revision or "Revisar documento", residente.nombres ~ " " ~ residente.apellidos ~ " · " ~ residente.codigo) %}
+{% if puede_editar or puede_descartar %}{{ link_button("Seguir después", volver_a_carpeta, "secondary", size="lg") }}{% endif %}
 {% endcall %}
-{% if documento.ambiguedades %}
-{% call alert("warning", title="Datos que requieren atención") %}
-<ul>{% for a in documento.ambiguedades %}<li>{{ a.campo }}: {{ a.motivo }}</li>{% endfor %}</ul>
+{% if nombre_origen %}<p class="meta">{{ nombre_origen }}</p>{% endif %}
+{% if not puede_editar %}<p><strong>{{ estado }}</strong></p>{% endif %}
+{% if error %}{% call alert("danger", role="alert") %}{{ error }}{% endcall %}{% endif %}
+{% if exito %}{% call alert("success", role="status") %}{{ exito }}{% endcall %}{% endif %}
+{% if posible_otro_nino %}
+{% call alert("danger", title="La página puede mencionar a otro niño o niña", role="alert") %}
+Comprueba el nombre en el original. Si pertenece a otra carpeta, descarta esta página.
+{% endcall %}
+{% endif %}
+{% if fecha_por_confirmar %}
+{% call alert("warning", title="Confirma la fecha del documento") %}
+<span id="aviso-fecha">La fecha es anterior al nacimiento o posterior a hoy. Compárala con el original y corrígela si es necesario.</span>
 {% endcall %}
 {% endif %}
 {% if '[ilegible]' in (documento.texto_leido or '') | lower %}
-{% call alert("warning", title="Texto ilegible detectado") %}La lectura contiene marcas [ilegible]. Revisa esas partes en el original y en el texto literal antes de incorporar.{% endcall %}
+{% call alert("warning", title="Algunas palabras son difíciles de leer") %}
+Las marcas [ilegible] indican dónde revisar el original. Abre «Ver detalles» para ver el texto leído.
+{% endcall %}
 {% endif %}
 {% if duplicados %}
 {% call alert("warning", title="Posibles duplicados") %}
-<p>La incorporación está bloqueada: hay atenciones de este residente con la misma fecha y diagnóstico. Compara los originales; corrige únicamente errores reales de lectura o descarta el documento con un motivo.</p>
+<p>La incorporación está bloqueada porque ya hay atenciones con la misma fecha y diagnóstico. Compara los originales y descarta la página si está repetida.</p>
 <ul>{% for id in duplicados %}<li><a href="/residentes/{{ residente.id }}#atencion-{{ id }}" target="_blank" rel="noopener">Comparar con atención #{{ id }}</a></li>{% endfor %}</ul>
 {% endcall %}
 {% endif %}
@@ -32,67 +78,76 @@ La verificación de un registro histórico no es una firma médica nueva.
 <p><a class="btn btn--primary" href="/residentes/{{ residente.id }}#atencion-{{ documento.atencion_id }}">Ver atención digitalizada en la ficha</a></p>
 {% endif %}
 {% if verificador %}<p>Revisado por {{ verificador.usuario }} el {{ documento.revisado_en | hora_chile }}.</p>{% endif %}
-{% if documento.motivo_descarte %}<p><strong>Motivo del descarte:</strong> {{ documento.motivo_descarte }}</p>{% endif %}
+{% if documento.motivo_descarte %}<p><strong>Motivo del descarte</strong> · {{ documento.motivo_descarte }}</p>{% endif %}
 <div class="dig-revision">
   <section class="card res-panel dig-original">
     <h2>Original</h2>
     <p><a href="/digitalizacion/{{ documento.id }}/original" target="_blank" rel="noopener">Ampliar imagen</a> · <a href="/adjuntos/{{ adjunto.id }}/descargar">Descargar original</a></p>
-    <img src="/digitalizacion/{{ documento.id }}/original" alt="Documento original de {{ residente.nombres }} {{ residente.apellidos }}">
-    <details><summary>Texto literal leído por la IA</summary>
-      <p>Modelo: {{ documento.modelo_lectura or "Aún no leído" }}</p>
-      <pre class="{{ 'dig-ilegible' if '[ilegible]' in (documento.texto_leido or '') | lower else '' }}">{{ documento.texto_leido or "Todavía no hay lectura disponible." }}</pre>
+    <img src="/digitalizacion/{{ documento.id }}/original" alt="Página original para comparar con los datos">
+    <details>
+      <summary>Ver detalles</summary>
+      {% if documento.texto_leido %}
+      <pre class="{{ 'dig-ilegible' if '[ilegible]' in documento.texto_leido | lower else '' }}">{{ documento.texto_leido }}</pre>
+      {% endif %}
+      {% if documento.ambiguedades %}
+      <ul>{% for a in documento.ambiguedades %}<li>{{ a.motivo }}</li>{% endfor %}</ul>
+      {% endif %}
     </details>
   </section>
   <section class="card res-panel">
-    <h2>Campos extraídos y revisión</h2>
+    <h2>Datos de la página</h2>
+    {% if tipo_sugerido %}<p><strong>Tipo sugerido</strong> · {{ tipo_sugerido }}</p>{% endif %}
     {% if puede_editar %}
+    <p>Compara los datos con el original antes de guardar.</p>
     <form method="post" action="/digitalizacion/{{ documento.id }}/incorporar" id="revision-documento">
       {{ csrf_field(csrf) }}
-      {{ field("profesional_texto", "Profesional del documento", required=True, value=valores.get("profesional_texto", ""), help="Transcribe el nombre del original. Si no aparece, escribe «No consta en el original».") }}
-      <p>El residente seleccionado no cambia en esta revisión. Si el documento pertenece a otro, descártalo y vuelve a cargarlo con la identidad correcta.</p>
-      {% for seccion in secciones %}
-      <fieldset class="dig-grupo">
-        <legend>{{ seccion.etiqueta }}</legend>
-        <div class="dig-filas">
-        {% for fila in seccion.filas %}
-        <div class="dig-fila">
-          <div class="dig-campos">
-          {% for nombre, etiqueta, tipo in seccion.columnas %}
-          <label class="field"><span class="field__label">{{ etiqueta }}</span>
-            {% if tipo == "textarea" %}
-            <textarea class="field__control" name="{{ seccion.clave }}.{{ nombre }}" rows="2">{{ fila.valores[nombre] }}</textarea>
-            {% else %}
-            <input class="field__control" type="{{ tipo }}" name="{{ seccion.clave }}.{{ nombre }}" value="{{ fila.valores[nombre] }}"{% if tipo == "number" %} step="any" min="0"{% endif %}>
-            {% endif %}
-          </label>
-          {% endfor %}
-          </div>
-          <blockquote class="dig-evidencia{{ ' dig-ilegible' if '[ilegible]' in (fila.fragmento or '') | lower else '' }}">{{ fila.fragmento or "Sin fragmento de la IA; confirma este dato contra el original." }}</blockquote>
-          {% if seccion.lista %}<button type="button" class="btn btn--neutral dig-quitar" hidden>Quitar dato</button>{% endif %}
-        </div>
-        {% endfor %}
-        </div>
-        {% if seccion.lista %}<button type="button" class="btn btn--neutral dig-agregar" hidden>Añadir dato</button>{% endif %}
-      </fieldset>
+      {% for seccion in secciones if seccion.con_datos %}
+        {{ grupo(seccion, fecha_por_confirmar) }}
+      {% else %}
+      <p>No encontramos datos en esta página. Revísala en el original.</p>
       {% endfor %}
-      <p><label><input type="checkbox" name="verificado" value="true" required{% if valores.get("verificado") == "true" %} checked{% endif %}> Verificado contra el original: revisé los campos y las advertencias.</label></p>
-      <button class="btn btn--primary">Verificado contra el original · Incorporar a la ficha</button>
+      <details class="dig-campos-adicionales">
+        <summary>Añadir otros datos</summary>
+        {% for seccion in secciones if not seccion.con_datos %}{{ grupo(seccion, false) }}{% endfor %}
+      </details>
     </form>
     {% else %}
-      <p>Este documento no está disponible para edición. Si está procesando, vuelve a abrirlo cuando figure por revisar.</p>
-    {% endif %}
-    {% if puede_descartar %}
-    <details class="dig-descarte">
-      <summary>Descartar documento</summary>
-      <form method="post" action="/digitalizacion/{{ documento.id }}/descartar">
-        {{ csrf_field(csrf) }}
-        {{ field("motivo", "Motivo del descarte", required=True, value=valores.get("motivo", "")) }}
-        <p>Se conserva el original y queda constancia del descarte; no se incorpora a la ficha.</p>
-        <button class="btn btn--neutral">Descartar documento</button>
-      </form>
-    </details>
+      <p>Vuelve a la carpeta para continuar con las páginas que faltan.</p>
     {% endif %}
   </section>
 </div>
+{% if puede_editar or puede_descartar %}
+<section class="card res-panel dig-salidas" aria-labelledby="dig-salidas-titulo"{% if salida_sugerida %} data-salida-sugerida="{{ salida_sugerida }}"{% endif %}>
+  <h2 id="dig-salidas-titulo">¿Qué quieres hacer con esta página?</h2>
+  {% if salida_sugerida == "documento" %}
+  <p class="meta">La IA sugiere guardar esta página como documento.</p>
+  {% endif %}
+  {% if puede_editar %}
+  <details name="salida-pagina" class="dig-salida"{% if salida_elegida == "atencion" %} open{% endif %}>
+    <summary>Agregar a la ficha como atención{% if salida_sugerida == "atencion" %} <span class="meta">· Sugerido</span>{% endif %}</summary>
+    <div class="dig-confirmacion">
+      <label class="field">
+        <span class="field__label">Profesional del documento</span>
+        <input class="field__control" name="profesional_texto" form="revision-documento" required value="{{ valores.get('profesional_texto', '') }}" aria-describedby="dig-profesional-ayuda">
+        <span class="field__help" id="dig-profesional-ayuda">Si no aparece el nombre, escribe «No consta en el original».</span>
+      </label>
+      <p><label><input type="checkbox" name="verificado" value="true" form="revision-documento" required{% if valores.get("verificado") == "true" %} checked{% endif %}> Verificado contra el original. Revisé los datos y los avisos.</label></p>
+      <button class="btn btn--primary" type="submit" form="revision-documento">Guardar atención y seguir</button>
+    </div>
+  </details>
+  {% endif %}
+  {% if puede_descartar %}
+  <details name="salida-pagina" class="dig-salida"{% if salida_elegida == "descartar" %} open{% endif %}>
+    <summary>Descartar página</summary>
+    <form method="post" action="/digitalizacion/{{ documento.id }}/descartar" class="dig-confirmacion">
+      {{ csrf_field(csrf) }}
+      {{ field("motivo", "Motivo del descarte", required=True, value=valores.get("motivo", "")) }}
+      <p>El original y el motivo quedarán guardados en el historial de digitalización.</p>
+      <button class="btn btn--danger">Descartar y seguir</button>
+    </form>
+  </details>
+  {% endif %}
+</section>
+{% endif %}
 <script>{% include "scripts/revision_documentos.js" %}</script>
 {% endblock %}

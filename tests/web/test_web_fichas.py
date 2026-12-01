@@ -243,7 +243,7 @@ def test_lista_los_adjuntos_y_los_documentos_historicos(cliente, entrar, sesion,
     assert f'href="/adjuntos/{foto.id}/descargar"' in archivos
     assert "Ficha CESFAM" in archivos
     assert "02-05-2024" in archivos
-    assert "Subido" in archivos
+    assert "En espera de lectura" in archivos
     assert archivos.count("registro-2024.png") == 1  # la foto no se repite como adjunto
 
 

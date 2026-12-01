@@ -1,65 +1,115 @@
 {% extends "base.html" %}
-{% from "ui/formularios.html" import csrf_field, field %}
-{% from "ui/encabezados.html" import page_header %}
-{% from "ui/avisos.html" import alert %}
-{% block titulo %}Digitalización{% endblock %}
+{% from "ui/encabezados.html" import page_header, back_link %}
+{% from "ui/avisos.html" import alert, empty_state %}
+{% from "ui/botones.html" import button, link_button %}
+{% from "ui/formularios.html" import csrf_field %}
+{% block titulo %}Digitalizar documentos{% endblock %}
 {% block contenido %}
-{{ page_header("Incorporar documentos antiguos", "Selecciona al residente, carga sus documentos y consulta el avance de cada documento.") }}
 <style>{% include "estilos/digitalizacion.css" %}</style>
-<div id="flujo-digitalizacion" data-inicio="{{ 4 if exito else 2 if residente else 1 }}">
-<ol class="dig-etapas" aria-label="Etapas de digitalización">
-{% for nombre in ["Seleccionar residente", "Confirmar identidad", "Cargar documentos", "Seguimiento", "Revisar e incorporar"] %}
-<li data-indicador="{{ loop.index }}"><span class="dig-numero">{{ loop.index }}</span><span>{{ nombre }}</span></li>
-{% endfor %}
-</ol>
-{% if exito %}{% call alert("success", role="status") %}{{ exito }}{% endcall %}{% endif %}
-{% if error %}{% call alert("danger", role="alert") %}{{ error }} No se guardó ningún archivo de esta carga. Vuelve a seleccionar los archivos.{% endcall %}{% endif %}
-<section data-etapa="1">
-<h2 tabindex="-1">1. Selecciona al residente</h2>
+{% set nombre = residente.nombres ~ " " ~ residente.apellidos if residente else "" %}
+{% set paso = 3 if residente and revisar else (2 if residente else 1) %}
+{{ page_header("Digitalizar documentos", nombre or "Sube los documentos de un niño o niña a la vez.") }}
 
-<form class="card res-panel" method="get" action="/digitalizacion">
-<label class="field__label" for="residente-digitalizacion">Residente</label>
-<select class="field__control" name="residente_id" id="residente-digitalizacion" required>
-<option value="" disabled{% if not residente %} selected{% endif %}>Selecciona un residente</option>
-{% for r in residentes %}<option value="{{ r.id }}"{% if residente and r.id == residente.id %} selected{% endif %}>{{ r.codigo }} · {{ r.nombres }} {{ r.apellidos }}{% if r.apodo %} · {{ r.apodo }}{% endif %}</option>{% endfor %}
-</select><div class="res-actions"><button class="btn btn--primary"{% if not residentes %} disabled{% endif %}>Continuar</button></div>
-{% if not residentes %}<p>Primero registra un residente en la sección Residentes.</p>{% endif %}
-</form></section>
-{% if residente %}
-<section class="card res-panel" aria-labelledby="identidad-documentos"><h2 id="identidad-documentos">{{ residente.codigo }} · {{ residente.nombres }} {{ residente.apellidos }}</h2>
-<p>Fecha de nacimiento: {{ residente.fecha_nacimiento }} · Estado: {{ residente.estado }}{% if residente.apodo %} · Apodo: {{ residente.apodo }}{% endif %}</p>
-<form method="post" action="/digitalizacion" enctype="multipart/form-data" data-enviando="Subiendo…">
-{{ csrf_field(csrf) }}<input type="hidden" name="residente_id" value="{{ residente.id }}">
-<div data-etapa="2"><h2 tabindex="-1">2. Confirma la identidad</h2><p>Comprueba que todos los documentos pertenecen a este residente antes de continuar.</p>
-<p><label><input id="confirmar-identidad" type="checkbox" name="confirmar_identidad" value="true" required> Confirmo que los documentos corresponden a {{ residente.nombres }} {{ residente.apellidos }} ({{ residente.codigo }}).</label></p>
-<div class="res-actions dig-js"><button class="btn btn--neutral" type="button" data-ir="1">Anterior</button><button class="btn btn--primary" type="button" id="confirmar-continuar">Confirmar y continuar</button></div>
-</div><div data-etapa="3" class="dig-formulario"><h2 tabindex="-1">3. Carga los documentos</h2>
-<div class="dig-metadatos">
-{{ field("tipo_documento", "Tipo de documento", required=True, value=valores.get("tipo_documento", ""), help="Por ejemplo: registro de atención, receta o examen.") }}
-{{ field("fecha_original", "Fecha original (opcional)", type="date", value=valores.get("fecha_original", ""), help="Déjala vacía si no se conoce.") }}
-<div class="field dig-carga" id="zona-imagenes"><label class="field__label" for="imagenes-historicas">Selecciona o arrastra tus documentos aquí</label><input class="field__control" id="imagenes-historicas" type="file" name="archivos" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" multiple required aria-describedby="limites-imagenes"><p class="field__help" id="limites-imagenes">JPG, PNG o PDF de una página · Hasta 10 archivos · 10 MB por archivo · 50 MB por lote.</p></div>
-</div>
-<ul id="archivos-seleccionados" class="dig-archivos"></ul><p id="resumen-archivos" role="status"></p>
-<p class="field__help dig-nota">El tipo y la fecha se aplican a todo el lote. Si son diferentes, realiza cargas separadas.</p>
-<div class="res-actions"><button class="btn btn--neutral dig-js" type="button" data-ir="2">Anterior</button><button class="btn btn--primary">Subir documentos</button></div></div>
-</form></section>
-<section data-etapa="4" aria-labelledby="documentos-historicos" data-documentos-residente="{{ residente.id }}">
-<h2 id="documentos-historicos" tabindex="-1">4. Seguimiento del procesamiento</h2>
-<p>{{ residente.codigo }} · {{ residente.nombres }} {{ residente.apellidos }}</p>
-<p id="actualizacion-documentos" role="status">Los estados se actualizan automáticamente cada 5 segundos.</p>
-<noscript><p>Activa JavaScript para actualizar los estados automáticamente.</p></noscript>
-<p><a href="/digitalizacion?residente_id={{ residente.id }}" id="actualizar-documentos">Actualizar estados</a></p>
-<div class="card res-scroll"><table class="res-table"><thead><tr><th scope="col">Documento</th><th scope="col">Tipo</th><th scope="col">Fecha original</th><th scope="col">Estado</th><th scope="col">Intentos</th><th scope="col">Archivo</th><th scope="col">Revisión</th></tr></thead>
-<tbody id="filas-documentos">
-{% for d in documentos %}<tr data-documento-id="{{ d.id }}"><th scope="row">{{ d.nombre }}</th><td>{{ d.tipo }}</td><td>{{ d.fecha }}</td><td>{{ d.estado }}</td><td>{{ d.intentos }}</td><td><a href="/adjuntos/{{ d.adjunto_id }}/descargar">Descargar original</a></td><td><a href="/digitalizacion/{{ d.id }}">{{ "Revisar" if d.estado == "Por revisar" else "Ver documento" }}</a></td></tr>
-{% else %}<tr data-vacio><td colspan="7">Todavía no hay documentos históricos para este residente.</td></tr>{% endfor %}
-</tbody></table></div>
-<p>Abre «Revisar» para comparar los datos con el original antes de incorporarlos a la ficha.</p>
-<div class="res-actions dig-js"><button class="btn btn--neutral" type="button" data-nuevo-lote data-ir="2">Cargar otro lote</button><button class="btn btn--neutral" type="button" data-ir="1">Cambiar residente</button></div>
+<ol class="dig-etapas" aria-label="Pasos para digitalizar">
+  {% for etapa in ["Elegir carpeta", "Subir archivos", "Revisar páginas"] %}
+  <li{% if paso == loop.index %} aria-current="step"{% endif %}>
+    <span class="dig-numero">{{ loop.index }}</span>{{ etapa }}
+  </li>
+  {% endfor %}
+</ol>
+
+{% if exito %}{% call alert("success", role="status") %}{{ exito }}{% endcall %}{% endif %}
+{% if error %}{% call alert("danger", role="alert") %}{{ error }} Vuelve a seleccionar los archivos.{% endcall %}{% endif %}
+
+{% if not residente %}
+<section class="card res-panel">
+  <h2>Elige la carpeta</h2>
+  {% if residentes %}
+  <form method="get" action="/digitalizacion">
+    <label class="field" for="residente-digitalizacion">
+      <span class="field__label">Niño o niña</span>
+      <select class="field__control" name="residente_id" id="residente-digitalizacion" required>
+        <option value="" disabled selected>Selecciona un nombre</option>
+        {% for r in residentes %}
+        <option value="{{ r.id }}">{{ r.nombres }} {{ r.apellidos }} · {{ r.codigo }}{% if r.apodo %} · {{ r.apodo }}{% endif %}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <div class="res-actions">{{ button("Continuar", "primary", size="lg") }}</div>
+  </form>
+  {% else %}
+  {{ empty_state("Aún no hay niños o niñas registrados", "Agrega un niño o niña para abrir su carpeta.") }}
+  {% endif %}
 </section>
-<p class="dig-js" id="acceso-seguimiento"><button class="btn btn--neutral" type="button" data-ir="4">Ver documentos y seguimiento</button></p>
+{% elif not revisar %}
+{{ back_link("/digitalizacion", "Elegir otro niño o niña") }}
+<section class="card res-panel">
+  <h2>Sube los archivos de {{ residente.nombres }}</h2>
+  <p class="meta">{{ residente.codigo }} · Fecha de nacimiento {{ residente.fecha_nacimiento.strftime("%d-%m-%Y") }}</p>
+  <form method="post" action="/digitalizacion" enctype="multipart/form-data" data-enviando="Subiendo archivos…">
+    {{ csrf_field(csrf) }}
+    <input type="hidden" name="residente_id" value="{{ residente.id }}">
+    <label class="dig-confirmar">
+      <input type="checkbox" name="confirmar_identidad" value="true" required>
+      <span>Confirmo que todos los archivos pertenecen a <strong>{{ nombre }}</strong>.</span>
+    </label>
+    <label class="field dig-carga" for="archivos-carpeta">
+      <span class="field__label">Selecciona las fotos o el PDF de la carpeta</span>
+      <input class="field__control" id="archivos-carpeta" type="file" name="archivos" accept="application/pdf,image/jpeg,image/png,.pdf,.jpg,.jpeg,.png" multiple required aria-describedby="limites-carga">
+      <span class="field__help" id="limites-carga">Puedes elegir varios archivos juntos. Máximo 60 páginas y 45 MB por carga.</span>
+    </label>
+    <div class="res-actions">{{ button("Subir archivos", "primary", icon="upload", size="lg") }}</div>
+  </form>
+</section>
+{% if cargas %}<p class="res-actions">{{ link_button("Ver páginas de esta carpeta", carpeta, "secondary", size="lg") }}</p>{% endif %}
+{% else %}
+{{ back_link("/digitalizacion?residente_id=" ~ residente.id, "Volver a la carpeta") }}
+<section class="card res-panel dig-seguimiento"{% if lote %} data-estados="/digitalizacion/estados?residente_id={{ residente.id }}&amp;lote={{ lote }}"{% endif %}>
+  <h2>Revisar páginas</h2>
+  {% if documentos %}
+  <p id="dig-leyendo"{% if not avance.leyendo %} hidden{% endif %}>
+    <strong id="dig-tiempo">{{ 'Estamos leyendo ' ~ avance.leyendo ~ (' página' if avance.leyendo == 1 else ' páginas') ~ ' (' ~ avance.duracion ~ ').' }}</strong>
+    Puedes cerrar esta pantalla y volver a Digitalizar para revisarlas.
+  </p>
+  <div class="dig-avance">
+    <progress id="dig-barra" max="{{ avance.total }}" value="{{ avance.listas }}" aria-labelledby="dig-listas"></progress>
+    <p id="dig-listas" role="status">{{ avance.listas }} de {{ avance.total }} listas</p>
+  </div>
+  <p id="dig-errores"{% if not avance.errores %} hidden{% endif %}>
+    {{ avance.errores }} {{ "página quedó sin lectura. Puedes revisar el original." if avance.errores == 1 else "páginas quedaron sin lectura. Puedes revisar los originales." }}
+  </p>
+  <p id="dig-completada"{% if avance.primera or avance.leyendo %} hidden{% endif %}>Ya revisaste todas las páginas de esta carga.</p>
+  <div class="res-actions">
+    <a id="dig-revisar" class="btn btn--primary btn--lg"{% if avance.primera %} href="/digitalizacion/{{ avance.primera }}"{% else %} hidden{% endif %}>Continuar revisión</a>
+    {% if avance.leyendo %}<a id="dig-actualizar" href="{{ carpeta }}&amp;lote={{ lote }}">Actualizar avance</a>{% endif %}
+  </div>
+
+  <details class="dig-paginas">
+    <summary>Ver todas las páginas de esta carga</summary>
+    <ol>
+    {% for d in documentos %}
+      <li data-pagina-id="{{ d.id }}">
+        <span class="dig-nombre">{{ d.nombre }}</span>
+        <span class="meta" data-estado>{{ d.estado }}</span>
+        <a href="/digitalizacion/{{ d.id }}"{% if d.leyendo %} hidden{% endif %} data-ver>{{ "Revisar página" if d.revisable else "Ver página" }}</a>
+      </li>
+    {% endfor %}
+    </ol>
+  </details>
+  {% else %}
+  {{ empty_state("Todavía no hay páginas en esta carpeta", "Sube un PDF o fotos para empezar.") }}
+  {% endif %}
+</section>
+{% if cargas | length > 1 %}
+<details class="dig-paginas">
+  <summary>Ver otras cargas</summary>
+  <ul>
+    {% for carga in cargas if carga.id != lote %}
+    <li><a href="{{ carpeta }}&amp;lote={{ carga.id }}">{{ carga.nombre }}</a> · {{ carga.total }} {{ "página" if carga.total == 1 else "páginas" }}</li>
+    {% endfor %}
+  </ul>
+</details>
 {% endif %}
-</div>
-<script>{% include "scripts/digitalizacion_flujo.js" %}</script>
-{% if residente %}<script>{% include "scripts/digitalizacion.js" %}</script>{% endif %}
+{% if lote %}<script>{% include "scripts/digitalizacion.js" %}</script>{% endif %}
+{% endif %}
 {% endblock %}

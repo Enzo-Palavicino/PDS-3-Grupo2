@@ -56,10 +56,15 @@ def filas_de_edicion(
                     original.get(nombre) if formulario is None else None
                 )
                 valores[nombre] = valor if isinstance(valor, (str, int, float)) else ""
-            filas.append({"valores": valores, "fragmento": original.get("fragmento")})
+            filas.append({
+                "valores": valores,
+                "fragmento": original.get("fragmento"),
+                "con_datos": any(valor != "" for valor in valores.values()),
+            })
         secciones.append({
             "clave": clave, "etiqueta": etiqueta, "lista": clave in CAMPOS_LISTA,
             "columnas": columnas, "filas": filas,
+            "con_datos": any(fila["con_datos"] for fila in filas),
         })
     return secciones
 
