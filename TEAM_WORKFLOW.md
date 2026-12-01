@@ -16,21 +16,28 @@ logins, nombres de ramas y reglas, nunca tokens ni datos personales.
 - Herramienta: GitHub Issues. **No se usa Trello.**
 - Título del issue: `[Ex-nn] Descripción`.
 - Etiquetas: prioridad (`P0`, `P1`, `P2`), épica (`E1 · Ficha clínica`, `E2 · Administración`,
-  `E3 · Atenciones`, `E4 · Digitalización`, `E5 · Despliegue y demo`) y tamaño
+  `E3 · Atenciones`, `E4 · Digitalización`, `E5 · Despliegue y demo`,
+  `E6 · Inicio y navegación`, `E7 · Agenda`, `E8 · Informes`) y tamaño
   (`talla:S`, `talla:M`, `talla:L`).
-- Milestone actual: `Entrega 2 · 18 nov`.
-- Cuerpo del issue: Descripción, Épica, Contexto, Historia de usuario, Criterios de
-  aceptación, Dependencias funcionales, Dependencias externas, Responsable, Prioridad y Talla.
+- Milestone actual: `Entrega 3 · 2 dic`. El anterior fue `Entrega 2 · 18 nov`.
+- Cuerpo del issue: Descripción, Épica, Decisiones de diseño, Contexto, Historia de usuario,
+  Criterios de aceptación, Dependencias funcionales, Dependencias externas, Notas técnicas,
+  Responsable, Prioridad y Talla.
+- Las decisiones de diseño (`D1`, `D2`, …) se citan por su código en el issue.
 - Etapas: se ven en el estado del issue y del PR (abierto, PR abierto, PR fusionado, cerrado).
 
 ## Equipo
 
 | Rol | GitHub |
 | --- | --- |
-| Persona A · Núcleo de datos, firma y despliegue | `Forte16` |
-| Persona B · Ficha y atenciones (interfaz) | `Enzo-Palavicino` |
+| Persona A · Datos, agenda y despliegue | `Forte16` |
+| Persona B · Interfaz | `Enzo-Palavicino` |
 | Persona C · IA y digitalización | `matiasghff` |
-| Persona D · Administración y archivos | `beatricebretti` |
+| Persona D · Archivos e informes | `beatricebretti` |
+
+Los roles son los de la entrega 3. En la entrega 2 eran: A · Núcleo de datos, firma y
+despliegue; B · Ficha y atenciones (interfaz); C · IA y digitalización; y D · Administración y
+archivos.
 
 ## Commits y pull requests
 
@@ -42,6 +49,13 @@ logins, nombres de ramas y reglas, nunca tokens ni datos personales.
   propio PR. Como buena práctica, pide que alguien del equipo lo revise antes de fusionarlo.
 
 ## Verificaciones
+
+Antes de correr las pruebas, instala las dependencias en el entorno virtual, porque cambian
+entre entregas (por ejemplo, `pypdfium2` para la digitalización de carpetas):
+
+```bash
+pip install -r requirements-dev.txt
+```
 
 El CI (`.github/workflows/tests.yml`) corre en cada push:
 
