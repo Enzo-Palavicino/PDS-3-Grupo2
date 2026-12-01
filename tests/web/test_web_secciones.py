@@ -9,7 +9,6 @@ def test_las_secciones_nuevas_exigen_iniciar_sesion(cliente):
     for ruta in (
         "/residentes",
         "/profesionales",
-        "/fichas",
         "/residentes/2",
         "/atenciones",
         "/adjuntos",
@@ -25,9 +24,9 @@ def test_las_secciones_nuevas_exigen_iniciar_sesion(cliente):
     [
         (
             "directora",
-            ["/fichas", "/residentes/2", "/atenciones", "/adjuntos", "/digitalizacion"],
+            ["/residentes/2", "/atenciones", "/adjuntos", "/digitalizacion"],
         ),
-        ("pediatra", ["/residentes", "/profesionales", "/digitalizacion"]),
+        ("pediatra", ["/residentes/nuevo", "/profesionales", "/digitalizacion"]),
         ("encargada_salud", ["/profesionales"]),
     ],
 )

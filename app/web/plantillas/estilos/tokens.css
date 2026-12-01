@@ -37,6 +37,13 @@
   --color-info:    #2B5C99; --color-info-bg:    #E3EEFA; --color-info-border:    #BCD5F0;
   --color-focus: #2B5C99;
 
+  /* Color de la carpeta de cada sala (E6-03). Es decoración: siempre va con el nombre de la sala.
+     El rojo de sala cuna mayor es un tono rosado, distinto de --color-danger, para no leerse
+     como un error. */
+  --color-sala-menor: #E0A800;       --color-sala-menor-bg: #FFF6D6;   /* amarillo */
+  --color-sala-mayor: #D6456B;       --color-sala-mayor-bg: #FDEBF0;   /* rojo */
+  --color-sala-hetero: #2E8B57;      --color-sala-hetero-bg: #E6F4EC;  /* verde */
+
   /* Tintes de fila que usan las pantallas del diseño (03 y 04) */
   --color-row-highlight: #F7FAFE;    /* profesional con enlace recién generado */
   --color-danger-tint: #FFF8F7;      /* campo obligatorio faltante */

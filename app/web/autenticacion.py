@@ -140,6 +140,9 @@ def _destino(siguiente: str, usuario: UsuarioWeb) -> str:
         siguiente == "/residentes" or siguiente.startswith(("/residentes/", "/residentes?"))
     ):
         return siguiente
+    # La lista «Niños y niñas» es de todos los roles (E6-03); el servidor la filtra.
+    if siguiente == "/residentes" or siguiente.startswith("/residentes?"):
+        return siguiente
     inicio = PAGINA_INICIAL[usuario.rol]
     # Como inicio empieza con "/" y una letra, esto también impide redirigir a otro sitio.
     destinos = [inicio, "/cuenta/password"]

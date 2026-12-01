@@ -1,27 +1,83 @@
 {% extends "base.html" %}
 {% from "ui/formularios.html" import field, select %}
 {% from "ui/encabezados.html" import page_header %}
-{% from "ui/avisos.html" import alert %}
-{% block titulo %}Residentes{% endblock %}
+{% from "ui/avisos.html" import alert, empty_state %}
+{% from "ui/etiquetas.html" import badge %}
+{% from "ui/iconos.html" import icon %}
+{#- Lista «Niños y niñas» (E6-03): reemplaza a Residentes y Fichas. El servidor ya filtró a quién
+    ve cada rol; aquí solo se eligen los botones. Inspirada en el «Directory» de la referencia. -#}
+{%- set administra = usuario.rol in ("directora", "encargada_salud") -%}
+{%- set es_profesional = usuario.rol == "profesional" -%}
+{%- set SALAS = {"sala_cuna_menor": "Sala cuna menor", "sala_cuna_mayor": "Sala cuna mayor", "heterogeneo": "Heterogéneo"} -%}
+{% block titulo %}Niños y niñas{% endblock %}
+{% block clase_main %}page page--list{% endblock %}
 {% block contenido %}
-{{ page_header("Residentes", "Administra los datos de ingreso, egreso y reingreso sin perder el historial de cada residente.") }}
+{{ page_header("Niños y niñas",
+    "Tus niños y niñas asignados. Busca por nombre, apodo o código." if es_profesional
+    else "Todos los niños y niñas del hogar. Busca por nombre, apodo o código.") }}
 {% if exito %}{% call alert("success", role="status") %}{{ exito }}{% endcall %}{% endif %}
-<p><a class="btn btn--primary" href="/residentes/nuevo">Registrar residente</a></p>
-<form class="res-grid card res-panel" method="get" action="/residentes">
-  {{ field("buscar", "Nombre o código", type="search", value=buscar) }}
-  {{ select("nivel", "Nivel", [("", "Todos los niveles")] + niveles, selected=nivel) }}
-  {{ select("estado", "Estado", [("", "Todos"), ("activo", "Activos"), ("egresado", "Egresados")], selected=estado) }}
-  <div class="res-actions"><button class="btn btn--primary">Filtrar</button><a class="btn btn--neutral" href="/residentes">Limpiar</a></div>
+{% if administra %}<p><a class="btn btn--primary" href="/residentes/nuevo">{{ icon("user") }}<span class="btn__label">Registrar niño o niña</span></a></p>{% endif %}
+<form class="ninos-filtros card" method="get" action="/residentes" role="search">
+  {{ field("buscar", "Buscar", type="search", value=buscar, help="Nombre, apodo o código, por ejemplo RES-02.") }}
+  {{ select("nivel", "Sala", [("", "Todas las salas")] + niveles, selected=nivel) }}
+  {{ select("estado", "Estado", [("", "Todos"), ("activo", "En el hogar"), ("egresado", "Egresados")], selected=estado) }}
+  <div class="ninos-filtros__acciones">
+    <button class="btn {{ 'btn--secondary' if administra else 'btn--primary' }}">{{ icon("file-search") }}<span class="btn__label">Buscar</span></button>
+    {%- if buscar or nivel or estado %}<a class="btn btn--neutral" href="/residentes">Limpiar</a>{% endif %}
+  </div>
 </form>
-<p role="status">{{ residentes | length }} de {{ total }} residentes</p>
-<div class="card res-scroll"><table class="res-table">
-<thead><tr><th scope="col">Código</th><th scope="col">Nombre</th><th scope="col">Nivel</th><th scope="col">Estado</th><th scope="col">Ingreso inicial</th><th scope="col">Profesionales asignados</th><th scope="col">Acciones</th></tr></thead>
-<tbody>{% for residente in residentes %}<tr>
-<td>{{ residente.codigo }}</td><th scope="row">{{ residente.nombres }} {{ residente.apellidos }}{% if residente.apodo %}<br><small>{{ residente.apodo }}</small>{% endif %}</th>
-<td>{{ residente.nivel.replace('_', ' ').capitalize() }}</td><td>{{ residente.estado.capitalize() }}</td>
-<td>{{ residente.fecha_ingreso or "Sin fecha" }}</td>
-<td>{% for profesional in asignados.get(residente.id, []) %}<div>{{ profesional.nombre }}<br><small>{{ profesional.especialidad }}{% if not profesional.activo %} · Desactivado, sin acceso{% endif %}</small></div>{% else %}Sin profesionales asignados{% endfor %}</td>
-<td>{% if usuario.rol == "encargada_salud" %}<a href="/residentes/{{ residente.id }}">Ver ficha</a><br>{% endif %}<a href="/residentes/{{ residente.id }}/editar">Editar / {{ "egresar" if residente.estado == "activo" else "reingresar" }}</a><br><a href="/residentes/{{ residente.id }}/asignaciones">Asignar profesionales</a></td>
-</tr>{% else %}<tr><td colspan="7">{{ "No hay residentes que coincidan con los filtros." if total else "Aún no hay residentes registrados." }}</td></tr>{% endfor %}</tbody>
-</table></div>
+<p class="ninos-cuenta" role="status">{{ residentes | length }} de {{ total }} {{ "niño o niña" if total == 1 else "niños y niñas" }}</p>
+{%- if residentes %}
+<ul class="ninos" aria-label="Niños y niñas">
+  {%- for r in residentes %}
+  {%- set sala = SALAS.get(r.nivel, r.nivel) %}
+  {%- set inicio = "/residentes/" ~ r.id ~ ("/editar" if usuario.rol == "directora" else "") %}
+  <li class="nino nino--{{ r.nivel }}">
+    <span class="nino__iniciales" aria-hidden="true">{{ (r.nombres[:1] ~ r.apellidos[:1]) | upper }}</span>
+    <div class="nino__datos">
+      <p class="nino__nombre"><a href="{{ inicio }}">{{ r.nombres }} {{ r.apellidos }}</a>
+        {%- if r.estado != "activo" %} {{ badge("Egresado" if r.estado == "egresado" else r.estado | capitalize, "discarded") }}{% endif %}</p>
+      <p class="nino__detalle">
+        {%- if r.apodo %}«{{ r.apodo }}» · {% endif %}Nació el {{ r.fecha_nacimiento.strftime("%d-%m-%Y") if r.fecha_nacimiento else "—" }}
+      </p>
+      {%- if administra %}
+      <p class="nino__detalle">
+        {%- set pros = asignados.get(r.id, []) %}
+        {%- if pros %}Atienden: {% for p in pros %}{{ p.nombre }} ({{ p.especialidad }}{% if not p.activo %}, desactivado{% endif %}){{ ", " if not loop.last }}{% endfor %}
+        {%- else %}Sin profesionales asignados{% endif %}
+      </p>
+      {%- endif %}
+    </div>
+    <p class="nino__sala"><span class="nino__punto" aria-hidden="true"></span><span><span class="nino__etiqueta">Sala</span>{{ sala }}</span></p>
+    <p class="nino__codigo"><span class="nino__etiqueta">Código</span>{{ r.codigo }}</p>
+    <div class="nino__acciones">
+      {%- if usuario.rol == "directora" %}
+      <a class="btn btn--neutral" href="/residentes/{{ r.id }}/editar">Ver datos{{ icon("chevron-right") }}</a>
+      {%- else %}
+      <a class="btn btn--neutral" href="/residentes/{{ r.id }}">Ver ficha{{ icon("chevron-right") }}</a>
+      {%- endif %}
+      {%- if administra %}
+      <details class="nino__mas">
+        <summary class="btn btn--ghost">Más<span class="visually-hidden"> acciones para {{ r.nombres }}</span>{{ icon("chevron-down") }}</summary>
+        <div class="nino__menu">
+          {%- if usuario.rol != "directora" %}
+          <a href="/residentes/{{ r.id }}/editar">{{ "Editar o egresar" if r.estado == "activo" else "Editar o reingresar" }}</a>
+          {%- else %}
+          <a href="/residentes/{{ r.id }}/editar">{{ "Egresar" if r.estado == "activo" else "Reingresar" }}</a>
+          {%- endif %}
+          <a href="/residentes/{{ r.id }}/asignaciones">Asignar profesionales</a>
+        </div>
+      </details>
+      {%- endif %}
+    </div>
+  </li>
+  {%- endfor %}
+</ul>
+{%- elif total %}
+{{ empty_state("No encontramos a nadie con esa búsqueda", "No hay residentes que coincidan con los filtros. Prueba con otro nombre, apodo o código, o elige «Todas las salas».", icon="file-search") }}
+{%- elif es_profesional %}
+{{ empty_state("Todavía no tienes niños o niñas asignados", "La encargada de salud o la dirección te asignan a quienes atiendes.", icon="users") }}
+{%- else %}
+{{ empty_state("Todavía no hay niños ni niñas registrados", "Usa «Registrar niño o niña» para agregar el primero.", icon="users") }}
+{%- endif %}
 {% endblock %}
