@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% from "ui/iconos.html" import icon %}
+{% from "ui/etiquetas.html" import badge %}
+{#- Inicio por rol (E6-01), según el «Home» de la referencia: saludo, acciones grandes y la lista
+    del día. Cada fila lleva a su origen. -#}
+{%- macro fila(item) -%}
+{%- set dibujo = iconos[item.tipo] %}
+<li>
+  <a class="tarea{{ ' tarea--atrasada' if item.atrasado }}" href="{{ item.enlace }}">
+    <span class="tarea__cuando">
+      {%- if item.hora %}{{ item.hora.strftime("%H:%M") }}
+      {%- elif item.fecha %}{{ item.fecha.strftime("%d-%m") }}
+      {%- elif item.cantidad %}{{ item.cantidad }}{% endif -%}
+    </span>
+    <span class="tarea__icono tarea__icono--{{ dibujo[1] }}" aria-hidden="true">{{ icon(dibujo[0], 20) }}</span>
+    <span class="tarea__texto">
+      <span class="tarea__frase">{{ item.frase }}{% if item.atrasado %} {{ badge("Atrasado", "inactive") }}{% endif %}</span>
+      {%- if item.detalle %}<span class="tarea__detalle">{{ item.detalle }}</span>{% endif %}
+    </span>
+    {{ icon("chevron-right", 20, clase="tarea__flecha") }}
+  </a>
+</li>
+{%- endmacro -%}
+{% block titulo %}Inicio{% endblock %}
+{% block contenido %}
+<header class="inicio-saludo">
+  <p class="overline">{{ fecha | capitalize }}</p>
+  <h1>{{ saludo }}</h1>
+  <p class="inicio-saludo__pregunta">¿Qué necesitas hacer hoy?</p>
+</header>
+
+<nav class="acciones-grandes" aria-label="Acciones principales">
+  {%- for a in acciones %}
+  <a class="accion-grande" href="{{ a.ruta }}">
+    <span class="accion-grande__icono" aria-hidden="true">{{ icon(a.icono, 26) }}</span>
+    <span class="accion-grande__texto"><span class="accion-grande__titulo">{{ a.texto }}</span><span class="accion-grande__detalle">{{ a.detalle }}</span></span>
+    {{ icon("chevron-right", 20) }}
+  </a>
+  {%- endfor %}
+</nav>
+
+<section class="card lista-dia" aria-labelledby="lista-del-dia">
+  <div class="lista-dia__cabecera">
+    <h2 id="lista-del-dia">{{ titulo_lista[0] }}</h2>
+    <p class="meta">{{ titulo_lista[1] }}</p>
+  </div>
+  {%- if de_hoy %}
+  <ul class="tareas">
+    {%- for item in de_hoy %}{{ fila(item) }}{% endfor %}
+  </ul>
+  {%- else %}
+  <div class="lista-dia__vacia" role="status">
+    <span class="lista-dia__check" aria-hidden="true">{{ icon("circle-check", 28) }}</span>
+    <p><strong>Todo al día</strong></p>
+    <p class="meta">{{ "Hoy no hay salidas registradas." if usuario.rol == "directora" else "No tienes nada pendiente por ahora." }}</p>
+  </div>
+  {%- endif %}
+  {%- if proximos %}
+  <details class="lista-dia__proximos">
+    <summary>Próximos días ({{ proximos | length }})</summary>
+    <ul class="tareas">
+      {%- for item in proximos %}{{ fila(item) }}{% endfor %}
+    </ul>
+  </details>
+  {%- endif %}
+</section>
+{% endblock %}

@@ -21,11 +21,19 @@ from app.web.plantillas import pagina
 
 router = APIRouter()
 
-# Página de inicio de cada rol; los destinos adicionales se autorizan en _destino.
+# Todos llegan al Inicio (E6-01), que muestra lo de cada rol. Se deja por rol para que el menú y
+# _destino tengan un solo lugar donde cambiarlo.
 PAGINA_INICIAL = {
-    Rol.DIRECTORA: "/vinculos",
-    Rol.ENCARGADA_SALUD: "/borradores",
-    Rol.PROFESIONAL: "/borradores",
+    Rol.DIRECTORA: "/inicio",
+    Rol.ENCARGADA_SALUD: "/inicio",
+    Rol.PROFESIONAL: "/inicio",
+}
+# Secciones a las que se puede volver después de iniciar sesión, además del Inicio y la cuenta.
+# Las demás le responderían 403 (como un borrador abierto por la directora).
+SECCIONES_DEL_ROL = {
+    Rol.DIRECTORA: ("/vinculos", "/profesionales"),
+    Rol.ENCARGADA_SALUD: ("/borradores",),
+    Rol.PROFESIONAL: ("/borradores",),
 }
 
 
@@ -144,10 +152,8 @@ def _destino(siguiente: str, usuario: UsuarioWeb) -> str:
     if siguiente == "/residentes" or siguiente.startswith("/residentes?"):
         return siguiente
     inicio = PAGINA_INICIAL[usuario.rol]
-    # Como inicio empieza con "/" y una letra, esto también impide redirigir a otro sitio.
-    destinos = [inicio, "/cuenta/password"]
-    if usuario.rol == Rol.DIRECTORA:
-        destinos.append("/profesionales")
+    # Como cada destino empieza con "/" y una letra, esto también impide redirigir a otro sitio.
+    destinos = [inicio, "/cuenta/password", *SECCIONES_DEL_ROL[usuario.rol]]
     for destino in destinos:
         if siguiente == destino or siguiente.startswith((f"{destino}/", f"{destino}?")):
             return siguiente
