@@ -23,12 +23,8 @@ class Enlace:
     icono: str
     # Rutas que pertenecen a la sección: la marcan como la página actual en el menú.
     prefijos: tuple[str, ...] = ()
-    # Solo la ruta exacta marca el enlace (no las páginas que cuelgan de ella).
-    exacta: bool = False
 
     def actual(self, ruta: str) -> bool:
-        if self.exacta:
-            return ruta == self.ruta
         return any(
             ruta == prefijo or ruta.startswith((f"{prefijo}/", f"{prefijo}?"))
             for prefijo in (self.ruta, *self.prefijos)
@@ -36,7 +32,7 @@ class Enlace:
 
 
 # La ficha de un niño, sus atenciones y sus documentos son parte de «Niños y niñas».
-_PAGINAS_DE_LOS_NINOS = ("/residentes", "/atenciones", "/adjuntos")
+_PAGINAS_DE_LOS_NINOS = ("/fichas", "/atenciones", "/adjuntos")
 
 
 def secciones(rol: str) -> list[Enlace]:
@@ -45,12 +41,9 @@ def secciones(rol: str) -> list[Enlace]:
     from app.web.autenticacion import PAGINA_INICIAL
 
     enlaces = [Enlace(PAGINA_INICIAL[Rol(rol)], "Inicio", "house")]
-    if rol == Rol.DIRECTORA:
-        # La directora ve a todos, solo sus datos (la ficha clínica le responde 403).
-        enlaces.append(Enlace("/residentes", "Niños y niñas", "users"))
-    else:
-        # La profesional ve solo a sus asignados: lo filtra /fichas en el servidor.
-        enlaces.append(Enlace("/fichas", "Niños y niñas", "users", _PAGINAS_DE_LOS_NINOS))
+    # Una sola lista para todos (E6-03): el servidor la filtra según el rol (la profesional ve
+    # solo a sus asignados y la directora solo los datos).
+    enlaces.append(Enlace("/residentes", "Niños y niñas", "users", _PAGINAS_DE_LOS_NINOS))
     if rol == Rol.ENCARGADA_SALUD:
         enlaces.append(Enlace("/digitalizacion", "Digitalizar", "scan-text"))
     return enlaces
@@ -63,10 +56,7 @@ def administracion(rol: str) -> list[Enlace]:
             Enlace("/profesionales", "Profesionales", "stethoscope"),
             Enlace("/vinculos", "Conectar WhatsApp o Telegram", "link"),
         ]
-    if rol == Rol.ENCARGADA_SALUD:
-        # Hasta que E6-03 #54 junte Residentes y Fichas en una sola lista.
-        # La ficha (/residentes/<id>) es de «Niños y niñas»: solo la lista marca este enlace.
-        return [Enlace("/residentes", "Administrar residentes", "users", exacta=True)]
+    # La encargada administra residentes desde «Niños y niñas» (E6-03).
     return []
 
 

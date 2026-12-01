@@ -74,11 +74,11 @@ def _enlaces(html: str, etiqueta: str) -> list[str]:
         ),
         (
             "encargada_salud",
-            ["/borradores", "/fichas", "/digitalizacion"],
-            ["/residentes"],
+            ["/borradores", "/residentes", "/digitalizacion"],
+            None,
             ["/cuenta/password"],
         ),
-        ("pediatra", ["/borradores", "/fichas"], None, ["/cuenta/password", "/cuenta/timbre"]),
+        ("pediatra", ["/borradores", "/residentes"], None, ["/cuenta/password", "/cuenta/timbre"]),
     ],
 )
 def test_el_menu_muestra_las_secciones_de_cada_rol(
@@ -110,8 +110,9 @@ def test_el_menu_ya_no_lleva_a_las_paginas_que_salieron(cliente, entrar, cuenta)
 def test_el_menu_usa_los_nombres_de_la_casa(cliente, entrar):
     html = cliente.get(entrar("encargada_salud").headers["location"]).text
     cabecera = _cabecera(html)
-    for texto in ("Inicio", "Niños y niñas", "Digitalizar", "Administrar residentes", "Cerrar sesión"):
+    for texto in ("Inicio", "Niños y niñas", "Digitalizar", "Cerrar sesión"):
         assert texto in cabecera
+    assert "Administrar residentes" not in cabecera  # ya está en «Niños y niñas» (E6-03)
 
 
 def test_la_seccion_actual_queda_marcada(cliente, entrar):
@@ -120,13 +121,13 @@ def test_la_seccion_actual_queda_marcada(cliente, entrar):
     actual = re.findall(
         r'<a class="app-nav__link" href="([^"]+)" aria-current="page">', html
     )
-    assert actual == ["/fichas"]
+    assert actual == ["/residentes"]
 
 
 def test_esconder_un_enlace_no_abre_la_ruta(cliente, entrar):
     # La pediatra no ve Digitalizar ni Administración, y el servidor igual se las niega.
     entrar("pediatra")
-    for ruta in ("/digitalizacion", "/residentes", "/profesionales", "/vinculos"):
+    for ruta in ("/digitalizacion", "/residentes/nuevo", "/profesionales", "/vinculos"):
         assert cliente.get(ruta).status_code == 403
 
 
