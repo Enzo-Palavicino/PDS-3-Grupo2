@@ -39,6 +39,7 @@ from app.web import (
     digitalizacion,
     fichas,
     firma,
+    inicio,
     profesionales,
     residentes,
     revision,
@@ -158,6 +159,7 @@ def crear_app(config: Config | None = None) -> FastAPI:
         https_only=en_servidor,  # con HTTPS, la cookie de sesión solo viaja cifrada
     )
     app.include_router(autenticacion.router)
+    app.include_router(inicio.router)
     app.include_router(asignaciones.router)
     app.include_router(vinculos.router)
     app.include_router(borradores.router)

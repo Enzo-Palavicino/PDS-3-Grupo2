@@ -13,9 +13,10 @@ def test_sin_sesion_las_paginas_llevan_al_inicio_de_sesion(cliente):
 
 
 def test_cada_rol_entra_a_su_pagina(entrar, acciones):
-    assert entrar("directora").headers["location"] == "/vinculos"
-    assert entrar("encargada_salud").headers["location"] == "/borradores"
-    assert entrar("pediatra").headers["location"] == "/borradores"
+    # Todos llegan al Inicio (E6-01).
+    assert entrar("directora").headers["location"] == "/inicio"
+    assert entrar("encargada_salud").headers["location"] == "/inicio"
+    assert entrar("pediatra").headers["location"] == "/inicio"
     assert acciones() == ["inicio_sesion"] * 3
 
 
@@ -43,13 +44,14 @@ def test_despues_de_entrar_vuelve_a_la_pagina_pedida(entrar):
 def test_si_la_pagina_pedida_es_de_otro_rol_va_a_su_pagina_de_inicio(entrar):
     # Por ejemplo, el enlace de un borrador que envió el bot, abierto por la directora: esa
     # página le respondería 403.
-    assert entrar("directora", siguiente="/borradores/7").headers["location"] == "/vinculos"
-    assert entrar("pediatra", siguiente="/vinculos").headers["location"] == "/borradores"
+    assert entrar("directora", siguiente="/borradores/7").headers["location"] == "/inicio"
+    assert entrar("pediatra", siguiente="/vinculos").headers["location"] == "/inicio"
+    assert entrar("directora", siguiente="/vinculos").headers["location"] == "/vinculos"
 
 
 def test_nunca_redirige_a_otro_sitio(entrar):
     for externo in ["https://sitio-falso.example", "//sitio-falso.example"]:
-        assert entrar("pediatra", siguiente=externo).headers["location"] == "/borradores"
+        assert entrar("pediatra", siguiente=externo).headers["location"] == "/inicio"
 
 
 def test_un_formulario_sin_token_csrf_se_rechaza(cliente):

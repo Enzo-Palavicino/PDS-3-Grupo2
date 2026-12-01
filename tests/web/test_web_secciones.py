@@ -68,17 +68,17 @@ def _enlaces(html: str, etiqueta: str) -> list[str]:
     [
         (
             "directora",
-            ["/vinculos", "/residentes"],
+            ["/inicio", "/residentes"],
             ["/profesionales", "/vinculos"],
             ["/cuenta/password"],
         ),
         (
             "encargada_salud",
-            ["/borradores", "/residentes", "/digitalizacion"],
+            ["/inicio", "/residentes", "/digitalizacion"],
             None,
             ["/cuenta/password"],
         ),
-        ("pediatra", ["/borradores", "/residentes"], None, ["/cuenta/password", "/cuenta/timbre"]),
+        ("pediatra", ["/inicio", "/residentes"], None, ["/cuenta/password", "/cuenta/timbre"]),
     ],
 )
 def test_el_menu_muestra_las_secciones_de_cada_rol(

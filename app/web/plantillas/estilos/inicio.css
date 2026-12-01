@@ -1,0 +1,63 @@
+/* Inicio por rol (E6-01), según el «Home» de la referencia de Figma. */
+.inicio-saludo { display: flex; flex-direction: column; gap: var(--space-1); }
+.inicio-saludo .overline { color: var(--color-text-secondary); }
+.inicio-saludo__pregunta { font: 400 1.25rem/1.6 var(--font-sans); color: var(--color-text-secondary); }
+
+/* Acciones grandes: tarjetas con ícono, verbo y una línea de ayuda. */
+.acciones-grandes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: var(--space-4); }
+.accion-grande {
+  display: grid; grid-template-columns: 3.25rem minmax(0, 1fr) auto; align-items: center; gap: var(--space-4);
+  min-height: 6.5rem; padding: var(--space-5);
+  background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-sm); color: var(--color-text); text-decoration: none;
+  transition: border-color var(--duration-fast) var(--ease-standard), background-color var(--duration-fast) var(--ease-standard);
+}
+.accion-grande > .icon:last-child { color: var(--color-text-secondary); }
+.accion-grande__icono {
+  width: 3.25rem; height: 3.25rem; border-radius: var(--radius-lg); display: grid; place-items: center;
+  background: var(--color-secondary); color: var(--color-primary);
+}
+.accion-grande__texto { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.accion-grande__titulo { font: 700 1.125rem/1.3 var(--font-sans); }
+.accion-grande__detalle { font: var(--text-meta); color: var(--color-text-secondary); }
+@media (hover: hover) and (pointer: fine) {
+  .accion-grande:hover { border-color: var(--color-accent-soft); background: var(--color-surface-subtle); }
+}
+
+/* Lista del día. */
+.lista-dia { padding: var(--space-6); display: flex; flex-direction: column; gap: var(--space-4); }
+.lista-dia__cabecera h2 { margin-bottom: var(--space-1); }
+.tareas { list-style: none; }
+.tarea {
+  display: grid; grid-template-columns: 3.5rem 2.75rem minmax(0, 1fr) auto; align-items: center; gap: var(--space-3);
+  min-height: 4.75rem; padding: var(--space-3) var(--space-2);
+  border-top: 1px solid var(--color-border-subtle); color: var(--color-text); text-decoration: none;
+}
+.tareas li:first-child .tarea { border-top: 0; }
+@media (hover: hover) and (pointer: fine) { .tarea:hover { background: var(--color-surface-subtle); } }
+.tarea__cuando { font: 700 1.0625rem/1 var(--font-sans); color: var(--color-primary); font-variant-numeric: tabular-nums; }
+.tarea--atrasada .tarea__cuando { color: var(--color-danger); }
+.tarea__icono { width: 2.75rem; height: 2.75rem; border-radius: var(--radius-lg); display: grid; place-items: center; }
+.tarea__icono--info { background: var(--color-info-bg); color: var(--color-info); }
+.tarea__icono--warning { background: var(--color-warning-bg); color: var(--color-warning); }
+.tarea__icono--danger { background: var(--color-danger-bg); color: var(--color-danger); }
+.tarea__icono--success { background: var(--color-success-bg); color: var(--color-success); }
+.tarea__texto { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.tarea__frase { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); font: 600 1.0625rem/1.4 var(--font-sans); }
+.tarea__detalle { font: var(--text-meta); color: var(--color-text-secondary); }
+.tarea__flecha { color: var(--color-text-secondary); }
+
+.lista-dia__vacia { display: flex; flex-direction: column; align-items: center; gap: var(--space-1); padding: var(--space-8) var(--space-4); text-align: center; }
+.lista-dia__check { color: var(--color-success); margin-bottom: var(--space-2); }
+.lista-dia__proximos > summary { min-height: var(--control-h); display: flex; align-items: center; cursor: pointer; font-weight: 600; color: var(--color-primary); }
+
+@media (max-width: 600px) {
+  .lista-dia { padding: var(--space-4); }
+  .tarea { grid-template-columns: 2.75rem minmax(0, 1fr) auto; grid-template-areas: "icono texto flecha" "icono cuando flecha"; row-gap: var(--space-1); }
+  .tarea__icono { grid-area: icono; align-self: start; }
+  .tarea__texto { grid-area: texto; }
+  .tarea__cuando { grid-area: cuando; font-size: .9375rem; }
+  .tarea__cuando:empty { display: none; }
+  .tarea__flecha { grid-area: flecha; }
+  .accion-grande { min-height: 5.5rem; padding: var(--space-4); }
+}
