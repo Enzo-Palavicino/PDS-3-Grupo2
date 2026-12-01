@@ -1,4 +1,8 @@
-"""Administración de residentes por la directora y la encargada de salud."""
+"""Lista «Niños y niñas» (E6-03) y administración de residentes.
+
+La lista es una sola para los tres roles y el servidor la filtra: la encargada de salud y la
+directora ven a todos; una profesional, solo a sus asignados. Crear, editar, egresar y asignar
+siguen siendo de la directora y la encargada de salud."""
 
 from typing import Annotated
 
@@ -18,12 +22,17 @@ from app.modelos import (
 )
 from app.nucleo import residentes as servicio
 from app.nucleo.auditoria import Accion, registrar_evento
+from app.nucleo.permisos import residentes_asignados
 from app.web.autenticacion import SesionBD, exigir_rol, verificar_csrf
 from app.web.plantillas import pagina
 
 router = APIRouter(prefix="/residentes")
 Administracion = Annotated[
     UsuarioWeb, Depends(exigir_rol(Rol.DIRECTORA, Rol.ENCARGADA_SALUD))
+]
+Lectores = Annotated[
+    UsuarioWeb,
+    Depends(exigir_rol(Rol.DIRECTORA, Rol.ENCARGADA_SALUD, Rol.PROFESIONAL)),
 ]
 NIVELES = [(n.value, n.value.replace("_", " ").capitalize()) for n in Nivel]
 
@@ -91,7 +100,7 @@ def formulario(
 def listar(
     request: Request,
     sesion: SesionBD,
-    usuario: Administracion,
+    usuario: Lectores,
     buscar: str = "",
     nivel: str = "",
     estado: str = "",
@@ -103,27 +112,33 @@ def listar(
         and estado not in set(EstadoResidente)
     ):
         raise HTTPException(400, "Filtro no válido.")
-    todos = list(
-        sesion.scalars(
-            select(Residente).order_by(Residente.apellidos, Residente.nombres)
+    visibles = select(Residente).order_by(Residente.apellidos, Residente.nombres)
+    if usuario.rol == Rol.PROFESIONAL:
+        visibles = visibles.where(
+            Residente.id.in_(residentes_asignados(usuario.profesional_id))
         )
-    )
+    todos = list(sesion.scalars(visibles))
     consulta = servicio.normalizar(buscar)
     filas = [
         r
         for r in todos
         if (
             not consulta
-            or consulta in servicio.normalizar(f"{r.nombres} {r.apellidos} {r.codigo}")
+            or consulta
+            in servicio.normalizar(f"{r.nombres} {r.apellidos} {r.apodo or ''} {r.codigo}")
         )
         and (not nivel or r.nivel == nivel)
         and (not estado or r.estado == estado)
     ]
     asignados = {}
+    if usuario.rol == Rol.PROFESIONAL:
+        filas_asignadas = []  # la profesional no administra asignaciones
+    else:
+        filas_asignadas = [r.id for r in filas]
     for residente_id, profesional in sesion.execute(
         select(Asignacion.residente_id, Profesional)
         .join(Profesional)
-        .where(Asignacion.residente_id.in_([r.id for r in filas]))
+        .where(Asignacion.residente_id.in_(filas_asignadas))
         .order_by(Profesional.nombre)
     ):
         asignados.setdefault(residente_id, []).append(profesional)
