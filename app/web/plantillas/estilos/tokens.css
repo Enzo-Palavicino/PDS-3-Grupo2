@@ -56,12 +56,12 @@
   --text-h1: 600 1.75rem/2.25rem var(--font-sans);      /* 28/36; móvil 24/32 */
   --text-h1-mobile: 600 1.5rem/2rem var(--font-sans);
   --text-h2: 600 1.25rem/1.75rem var(--font-sans);      /* 20/28 */
-  --text-h3: 600 1rem/1.5rem var(--font-sans);          /* 16/24 */
-  --text-body: 400 1rem/1.5rem var(--font-sans);        /* 16/24 */
-  --text-body-sm: 400 .875rem/1.25rem var(--font-sans); /* 14/20 tablas */
-  --text-label: 500 .875rem/1.25rem var(--font-sans);
-  --text-button: 500 .9375rem/1.25rem var(--font-sans); /* 15/20; móvil 16 */
-  --text-meta: 400 .8125rem/1.125rem var(--font-sans);  /* 13/18 */
+  --text-h3: 600 1.125rem/1.625rem var(--font-sans);    /* 18/26 */
+  --text-body: 400 1.125rem/1.75rem var(--font-sans);   /* 18/28 (E6-04: texto base 17-18 px) */
+  --text-body-sm: 400 1rem/1.5rem var(--font-sans);     /* 16/24 tablas */
+  --text-label: 500 1rem/1.5rem var(--font-sans);       /* 16/24 */
+  --text-button: 500 1.0625rem/1.5rem var(--font-sans); /* 17/24 */
+  --text-meta: 400 .9375rem/1.375rem var(--font-sans);  /* 15/22 */
   --text-overline: 600 .75rem/1rem var(--font-sans);    /* + uppercase, letter-spacing .04em */
   --text-mono: 500 .8125rem/1.125rem var(--font-mono);
 
@@ -90,8 +90,10 @@
 
   /* Layout */
   --container-md: 1200px; --container-sm: 400px;
-  --control-h: 2.5rem;       /* 40px */
-  --control-h-touch: 2.75rem;/* 44px, mínimo en ≤600px */
+  /* E6-04: todo botón y campo mide al menos 48 px de alto, también en el escritorio. */
+  --control-h: 3rem;         /* 48px */
+  --control-h-touch: 3rem;   /* 48px */
+  --control-h-lg: 3.5rem;    /* 56px, acción grande */
   --header-h: 4rem;
 }
 /* Con prefers-reduced-motion no se anulan todas las duraciones (como proponía el token del

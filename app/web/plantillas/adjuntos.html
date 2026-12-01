@@ -12,7 +12,7 @@
 <select class="field__control" id="residente-adjunto" name="residente_id" required>
 <option value="" disabled{% if not residente %} selected{% endif %}>Selecciona un residente</option>
 {% for r in residentes %}<option value="{{ r.id }}"{% if residente and r.id == residente.id %} selected{% endif %}>{{ r.codigo }} · {{ r.nombres }} {{ r.apellidos }}</option>{% endfor %}
-</select><div class="res-actions"><button class="btn btn--primary"{% if not residentes %} disabled{% endif %}>Ver documentos</button></div>
+</select><div class="res-actions"><button class="btn {{ 'btn--secondary' if residente else 'btn--primary' }}"{% if not residentes %} disabled{% endif %}>Ver documentos</button></div>
 {% if not residentes %}<p>No tienes residentes disponibles. Solicita revisar tus asignaciones a la encargada de salud.</p>{% endif %}
 </form>
 {% if residente %}
@@ -39,7 +39,7 @@
 <label class="field__label" for="buscar-documentos">Buscar documentos</label>
 <input class="field__control" type="search" id="buscar-documentos" name="buscar" value="{{ buscar }}" aria-describedby="ayuda-buscar-documentos">
 </div>
-<div class="res-actions"><button class="btn btn--primary">Buscar</button><a class="btn btn--neutral" href="/adjuntos?residente_id={{ residente.id }}{% if atencion_id %}&amp;atencion_id={{ atencion_id }}{% endif %}#documentos-residente">Limpiar</a></div>
+<div class="res-actions"><button class="btn btn--secondary">Buscar</button><a class="btn btn--neutral" href="/adjuntos?residente_id={{ residente.id }}{% if atencion_id %}&amp;atencion_id={{ atencion_id }}{% endif %}#documentos-residente">Limpiar</a></div>
 </form>
 <p class="field__help" id="ayuda-buscar-documentos">Nombre del archivo, tipo o emisor.</p>
 <p role="status">{{ adjuntos | length }} de {{ total_documentos }} documentos</p>
