@@ -11,7 +11,7 @@
   {{ field("buscar", "Nombre o código", type="search", value=buscar) }}
   {{ select("nivel", "Nivel", [("", "Todos los niveles")] + niveles, selected=nivel) }}
   {{ select("estado", "Estado", [("", "Todos"), ("activo", "Activos"), ("egresado", "Egresados")], selected=estado) }}
-  <div class="res-actions"><button class="btn btn--primary">Filtrar</button><a class="btn btn--neutral" href="/residentes">Limpiar</a></div>
+  <div class="res-actions"><button class="btn btn--secondary">Filtrar</button><a class="btn btn--neutral" href="/residentes">Limpiar</a></div>
 </form>
 <p role="status">{{ residentes | length }} de {{ total }} residentes</p>
 <div class="card res-scroll"><table class="res-table">
