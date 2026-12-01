@@ -68,64 +68,109 @@ main:focus { outline: none; }
   .page--error { align-items: stretch; padding: var(--space-12) var(--space-5); }
 }
 
-/* Cabecera. El menú ocupa su propia fila si no cabe junto a la marca y el usuario.
-   En móvil se desplaza horizontalmente para mantener accesibles todas las secciones. */
-.app-header { background: var(--color-surface); border-bottom: 1px solid var(--color-border); }
+/* Cabecera (E6-02, según la referencia de Figma): marca a la izquierda, las secciones al centro
+   con ícono y texto, y el menú de la cuenta a la derecha. En el celular las secciones bajan a
+   una barra fija abajo y la cabecera queda solo con la marca y la cuenta. */
+.app-header {
+  position: sticky; top: 0; z-index: 30;
+  background: var(--color-surface); border-bottom: 1px solid var(--color-border);
+}
 .app-header__inner {
-  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4) var(--space-8);
-  min-height: var(--header-h); padding: 0 var(--space-8);
+  display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center;
+  gap: var(--space-4); min-height: 4.5rem; padding: 0 var(--space-8);
 }
-.brand { display: flex; align-items: center; gap: var(--space-3); color: inherit; text-decoration: none; }
+.brand { display: flex; align-items: center; gap: var(--space-3); color: inherit; text-decoration: none; min-width: 0; }
 .brand__mark {
-  flex: none; width: 32px; height: 32px; border-radius: 8px; display: grid; place-items: center;
-  background: var(--color-secondary); color: var(--color-on-secondary);
-  font: 600 .75rem/1 var(--font-sans); letter-spacing: .02em;
+  flex: none; width: 40px; height: 40px; border-radius: 10px 10px 6px 6px; display: grid; place-items: center;
+  background: var(--color-primary); color: var(--color-on-primary);
+  font: 700 .875rem/1 var(--font-sans); letter-spacing: .02em;
 }
-.brand__text { display: flex; flex-direction: column; gap: 1px; }
-.brand__name { font: 600 .9375rem/1.2 var(--font-sans); }
-.brand__sub { font: 400 .75rem/1.2 var(--font-sans); color: var(--color-text-secondary); }
+.brand__text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.brand__name { font: 700 1rem/1.2 var(--font-sans); color: var(--color-text); }
+.brand__sub { font: 400 .8125rem/1.2 var(--font-sans); color: var(--color-text-secondary); }
 
-.app-nav { display: flex; align-self: stretch; gap: var(--space-1); min-width: 0; overflow-x: auto; }
+/* Secciones: pestañas altas con ícono; la actual se subraya. */
+.app-nav { display: flex; align-self: stretch; justify-content: center; }
 .app-nav__link {
-  display: flex; flex: none; align-items: center; gap: var(--space-2); padding: 0 var(--space-3);
-  margin-bottom: -1px; border-bottom: 2px solid transparent;
-  font: 600 .875rem/1 var(--font-sans); color: var(--color-text-secondary); text-decoration: none;
+  display: flex; align-items: center; justify-content: center; gap: var(--space-2);
+  min-width: 8.5rem; padding: 0 var(--space-5); margin-bottom: -1px;
+  border-bottom: 3px solid transparent;
+  font: 700 1rem/1 var(--font-sans); color: var(--color-text-secondary); text-decoration: none;
+  transition: background-color var(--duration-fast) var(--ease-standard), color var(--duration-fast) var(--ease-standard);
 }
 .app-nav__link[aria-current] { color: var(--color-primary); border-bottom-color: var(--color-primary); }
-@media (hover: hover) and (pointer: fine) { .app-nav__link:hover { color: var(--color-primary); } }
-
-.app-user { margin-left: auto; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; min-width: 0; }
-.app-user__name { font: 500 .875rem/1.2 var(--font-sans); }
-.app-user__role { font: 400 .75rem/1.2 var(--font-sans); color: var(--color-text-secondary); }
-.app-logout { margin-left: calc(var(--space-4) - var(--space-8)); }
-.app-logout .btn { height: 36px; padding: 0 var(--space-3); font-size: .875rem; }
-.app-logout__short { display: none; }
-
-@media (max-width: 1200px) {
-  .app-nav { order: 1; flex-basis: 100%; min-height: 44px; }
+@media (hover: hover) and (pointer: fine) {
+  .app-nav__link:hover { background: var(--color-surface-subtle); color: var(--color-primary); }
 }
 
-@media (max-width: 600px) {
-  .app-header__inner {
-    display: grid; grid-template-columns: auto minmax(0, 1fr) auto;
-    grid-template-areas: "brand brand logout" "user user user" "nav nav nav"; gap: 0; padding: 0;
-  }
-  .brand { grid-area: brand; min-height: 56px; padding: 0 var(--space-4); gap: 10px; }
-  .brand__mark { width: 30px; height: 30px; font-size: .6875rem; }
+/* Menú de la cuenta: un <details>, así funciona sin JavaScript. */
+.cuenta { position: relative; justify-self: end; }
+.cuenta__resumen {
+  display: flex; align-items: center; gap: var(--space-2); min-height: var(--control-h);
+  padding: var(--space-1) var(--space-2); border-radius: var(--radius-md); cursor: pointer; list-style: none;
+}
+.cuenta__resumen::-webkit-details-marker { display: none; }
+.cuenta__resumen .icon { flex: none; color: var(--color-text-secondary); transition: transform var(--duration-fast) var(--ease-standard); }
+.cuenta[open] .cuenta__resumen .icon { transform: rotate(180deg); }
+@media (hover: hover) and (pointer: fine) { .cuenta__resumen:hover { background: var(--color-surface-subtle); } }
+.cuenta__avatar {
+  flex: none; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center;
+  background: var(--color-secondary); color: var(--color-on-secondary); font: 700 .875rem/1 var(--font-sans);
+}
+.cuenta__nombre { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.cuenta__usuario, .cuenta__rol { max-width: 11rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cuenta__usuario { font: 700 .9375rem/1.2 var(--font-sans); }
+.cuenta__rol { font: 400 .8125rem/1.2 var(--font-sans); color: var(--color-text-secondary); }
+.cuenta__menu {
+  position: absolute; right: 0; top: calc(100% + var(--space-2)); z-index: 50;
+  width: min(18rem, calc(100vw - 2 * var(--space-4)));
+  padding: var(--space-2); background: var(--color-surface);
+  border: 1px solid var(--color-border); border-radius: var(--radius-lg); box-shadow: var(--shadow-md);
+}
+.cuenta__menu ul { list-style: none; }
+.cuenta__grupo {
+  padding: var(--space-3) var(--space-3) var(--space-1);
+  font: var(--text-overline); text-transform: uppercase; letter-spacing: .04em; color: var(--color-text-secondary);
+}
+.cuenta__grupo:not(:first-child) { margin-top: var(--space-2); border-top: 1px solid var(--color-border-subtle); }
+.cuenta__enlace {
+  display: flex; align-items: center; gap: var(--space-3); width: 100%; min-height: var(--control-h);
+  padding: 0 var(--space-3); border: 0; border-radius: var(--radius-md); background: transparent;
+  font: 500 1rem/1.3 var(--font-sans); color: var(--color-text); text-align: left; text-decoration: none; cursor: pointer;
+}
+.cuenta__enlace .icon { flex: none; color: var(--color-text-secondary); }
+.cuenta__enlace[aria-current] { color: var(--color-primary); background: var(--color-secondary); }
+@media (hover: hover) and (pointer: fine) { .cuenta__enlace:hover { background: var(--color-surface-subtle); } }
+
+/* Barra inferior del celular: oculta en pantallas anchas. */
+.barra-movil { display: none; }
+
+@media (max-width: 1000px) {
+  .app-header__inner { grid-template-columns: auto 1fr auto; padding: 0 var(--space-5); }
+  .app-nav__link { min-width: 0; padding: 0 var(--space-3); }
+  .cuenta__nombre { display: none; }
+}
+
+@media (max-width: 760px) {
+  .app-header__inner { grid-template-columns: minmax(0, 1fr) auto; min-height: 4rem; padding: 0 var(--space-4); }
+  .app-nav { display: none; }
+  .brand__mark { width: 36px; height: 36px; }
+  .brand__name { font-size: .9375rem; }
   .brand__sub { display: none; }
-  .app-logout { grid-area: logout; margin: 0; display: flex; align-items: center; padding-right: var(--space-4); }
-  .app-logout .btn { height: var(--control-h-touch); }
-  .app-logout__long { display: none; }
-  .app-logout__short { display: inline; }
-  .app-nav, .app-user { height: 44px; border-top: 1px solid var(--color-border-subtle); }
-  .app-nav { grid-area: nav; padding: 0 var(--space-4); gap: var(--space-3); }
-  .app-nav__link { padding: 0 var(--space-2); gap: 6px; }
-  .app-user {
-    grid-area: user; margin: 0; padding: 0 var(--space-4) 0 var(--space-3); flex-direction: row; justify-content: flex-end;
-    align-items: center; gap: 0; overflow: hidden; white-space: nowrap;
+  .barra-movil {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 40;
+    display: grid; grid-auto-flow: column; grid-auto-columns: 1fr;
+    min-height: 4.25rem; padding-bottom: env(safe-area-inset-bottom);
+    background: var(--color-surface); border-top: 1px solid var(--color-border);
+    box-shadow: 0 -4px 16px rgba(26, 36, 51, .06);
   }
-  .app-user__name, .app-user__role { font: 400 .8125rem/1.2 var(--font-sans); color: var(--color-text-secondary); }
-  .app-user__name { overflow: hidden; text-overflow: ellipsis; }
-  .app-user__role { flex: none; }
-  .app-user__role::before { content: "\00a0·\00a0"; }
+  .barra-movil__enlace {
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+    min-height: 4.25rem; padding: var(--space-1); border-top: 3px solid transparent;
+    font: 700 .8125rem/1.2 var(--font-sans); color: var(--color-text-secondary); text-align: center; text-decoration: none;
+  }
+  .barra-movil__enlace .icon { width: 22px; height: 22px; }
+  .barra-movil__enlace[aria-current] { color: var(--color-primary); border-top-color: var(--color-primary); }
+  /* La barra fija no tapa el final de la página. */
+  body:has(.barra-movil) { padding-bottom: calc(4.25rem + env(safe-area-inset-bottom)); }
 }

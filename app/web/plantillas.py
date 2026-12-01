@@ -13,6 +13,7 @@ from fastapi import Request
 from fastapi.templating import Jinja2Templates
 
 from app.nucleo.extraccion import ZONA_HORARIA
+from app.web import menu
 
 plantillas = Jinja2Templates(directory=Path(__file__).parent / "plantillas")
 
@@ -53,3 +54,10 @@ def con_nombres(texto: str | None, nombres: dict[str, str]) -> str:
 
 plantillas.env.filters["hora_chile"] = hora_chile
 plantillas.env.filters["con_nombres"] = con_nombres
+
+plantillas.env.globals.update(
+    menu_secciones=menu.secciones,
+    menu_administracion=menu.administracion,
+    menu_mi_cuenta=menu.mi_cuenta,
+    iniciales=menu.iniciales,
+)

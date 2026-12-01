@@ -49,33 +49,88 @@ def test_las_secciones_pendientes_se_pueden_abrir_sin_ejecutar_servicios(
         assert "Disponible próximamente" in respuesta.text
 
 
+def _cabecera(html: str) -> str:
+    """La cabecera y la barra del celular, sin los estilos del <head>."""
+    return html.split('<header class="app-header">')[1].split("</main>")[0].split("<main")[0]
+
+
+def _enlaces(html: str, etiqueta: str) -> list[str]:
+    """Rutas de los enlaces del bloque con ese aria-label (la nav principal, la barra del celular
+    o un grupo del menú de la cuenta)."""
+    bloque = re.search(
+        rf'<(nav|ul)\b[^>]*aria-label(?:ledby)?="{etiqueta}"[^>]*>(.*?)</\1>', html, re.DOTALL
+    )
+    assert bloque, f"no se encontró el bloque {etiqueta}"
+    return re.findall(r'href="([^"]+)"', bloque.group(2))
+
+
 @pytest.mark.parametrize(
-    "cuenta,presentes,ausentes",
+    "cuenta,secciones,administracion,mi_cuenta",
     [
         (
             "directora",
-            ["/residentes", "/profesionales"],
-            ["/fichas", "/atenciones", "/adjuntos", "/digitalizacion"],
+            ["/vinculos", "/residentes"],
+            ["/profesionales", "/vinculos"],
+            ["/cuenta/password"],
         ),
         (
             "encargada_salud",
-            ["/residentes", "/fichas", "/atenciones", "/adjuntos", "/digitalizacion"],
-            ["/profesionales"],
+            ["/borradores", "/fichas", "/digitalizacion"],
+            ["/residentes"],
+            ["/cuenta/password"],
         ),
-        (
-            "pediatra",
-            ["/fichas", "/atenciones", "/adjuntos"],
-            ["/residentes", "/profesionales", "/digitalizacion"],
-        ),
+        ("pediatra", ["/borradores", "/fichas"], None, ["/cuenta/password", "/cuenta/timbre"]),
     ],
 )
-def test_el_menu_muestra_una_sola_vez_los_accesos_del_rol(
-    cliente, entrar, cuenta, presentes, ausentes
+def test_el_menu_muestra_las_secciones_de_cada_rol(
+    cliente, entrar, cuenta, secciones, administracion, mi_cuenta
 ):
-    respuesta = cliente.get(entrar(cuenta).headers["location"])
-    menu = re.search(r"<nav\b[^>]*>(.*?)</nav>", respuesta.text, re.DOTALL).group(1)
-    enlaces = re.findall(r'href="([^"]+)"', menu)
-    for ruta in presentes:
-        assert enlaces.count(ruta) == 1
-    for ruta in ausentes:
+    html = cliente.get(entrar(cuenta).headers["location"]).text
+    # Las mismas secciones arriba y en la barra del celular, en el mismo orden.
+    assert _enlaces(html, "Principal") == secciones
+    assert _enlaces(html, "Secciones") == secciones
+    if administracion:
+        assert _enlaces(html, "menu-administracion") == administracion
+    else:
+        assert 'id="menu-administracion"' not in html
+    assert _enlaces(html, "menu-mi-cuenta") == mi_cuenta
+    assert 'action="/logout"' in html
+
+
+@pytest.mark.parametrize("cuenta", ["directora", "encargada_salud", "pediatra"])
+def test_el_menu_ya_no_lleva_a_las_paginas_que_salieron(cliente, entrar, cuenta):
+    html = cliente.get(entrar(cuenta).headers["location"]).text
+    cabecera = _cabecera(html)
+    enlaces = re.findall(r'href="([^"]+)"', cabecera)
+    for ruta in ("/atenciones", "/adjuntos"):
         assert ruta not in enlaces
+    for texto in ("Vínculos", "Borradores", "Adjuntos", "Atenciones", "Residentes<"):
+        assert texto not in cabecera
+
+
+def test_el_menu_usa_los_nombres_de_la_casa(cliente, entrar):
+    html = cliente.get(entrar("encargada_salud").headers["location"]).text
+    cabecera = _cabecera(html)
+    for texto in ("Inicio", "Niños y niñas", "Digitalizar", "Administrar residentes", "Cerrar sesión"):
+        assert texto in cabecera
+
+
+def test_la_seccion_actual_queda_marcada(cliente, entrar):
+    entrar("encargada_salud")
+    html = cliente.get("/residentes/2").text
+    actual = re.findall(
+        r'<a class="app-nav__link" href="([^"]+)" aria-current="page">', html
+    )
+    assert actual == ["/fichas"]
+
+
+def test_esconder_un_enlace_no_abre_la_ruta(cliente, entrar):
+    # La pediatra no ve Digitalizar ni Administración, y el servidor igual se las niega.
+    entrar("pediatra")
+    for ruta in ("/digitalizacion", "/residentes", "/profesionales", "/vinculos"):
+        assert cliente.get(ruta).status_code == 403
+
+
+def test_la_ficha_permite_subir_un_documento(cliente, entrar):
+    entrar("encargada_salud")
+    assert 'href="/adjuntos?residente_id=2"' in cliente.get("/residentes/2").text
