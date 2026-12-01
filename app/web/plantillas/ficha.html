@@ -50,6 +50,8 @@
   <p class="ficha-acciones">
     {%- if puede_registrar %}{{ link_button("Nueva atención", "/atenciones/nueva?residente_id=" ~ residente.id, "primary", icon="stethoscope") }}{% endif %}
     {%- if puede_digitalizar %}{{ link_button("Digitalizar documento", "/digitalizacion?residente_id=" ~ residente.id, "secondary", icon="scan-text") }}{% endif %}
+    {#- Adjuntos salió del menú (E6-02): se sube desde la ficha. Quien ve la ficha puede subir. #}
+    {{ link_button("Subir documento", "/adjuntos?residente_id=" ~ residente.id, "neutral", icon="file-text") }}
   </p>
 </section>
 

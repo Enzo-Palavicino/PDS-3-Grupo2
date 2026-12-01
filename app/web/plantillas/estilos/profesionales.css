@@ -12,10 +12,6 @@
 /* El menú ahora tiene varias entradas: conservar espacio y desplazamiento en pantallas chicas. */
 .app-nav { gap: var(--space-4); min-width: 0; overflow-x: auto; }
 .app-nav__link { white-space: nowrap; }
-@media (max-width: 700px) {
-  .app-nav { grid-column: 1 / -1; }
-  .app-user { display: none; }
-}
 
 .admin-filters { display: flex; flex-wrap: wrap; gap: var(--space-4); align-items: end; margin-block: var(--space-4); }
 .admin-filters > .field { flex: 1 1 180px; }
