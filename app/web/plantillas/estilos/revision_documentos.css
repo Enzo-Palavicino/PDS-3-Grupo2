@@ -8,8 +8,15 @@
 .dig-grupo legend { font-weight: 600; }
 .dig-fila { margin-bottom: var(--space-3); }
 .dig-campos { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: var(--space-3); }
+.dig-campos-adicionales { margin: var(--space-5) 0; }
 .dig-evidencia { margin: var(--space-2) 0; padding-left: var(--space-3); border-left: 3px solid var(--color-border-strong); white-space: pre-wrap; overflow-wrap: anywhere; }
 .dig-ilegible { background: var(--color-warning-bg); color: var(--color-warning); }
+.dig-fecha-dudosa input { border-color: var(--color-warning); }
 .dig-revision [hidden] { display: none !important; }
-.dig-descarte { margin-top: var(--space-6); }
+.dig-salidas { display: grid; gap: var(--space-3); margin-top: var(--space-5); }
+.dig-salidas h2, .dig-salidas p.meta { margin: 0; }
+.dig-salida { border: 1px solid var(--color-border); border-radius: var(--radius-md); }
+.dig-salida summary { padding: var(--space-4); font-weight: 600; cursor: pointer; }
+.dig-salidas .btn { min-height: 44px; white-space: normal; text-align: center; }
+.dig-confirmacion { padding: 0 var(--space-4) var(--space-4); }
 @media (max-width: 850px) { .dig-revision { grid-template-columns: 1fr; } .dig-original { position: static; } }

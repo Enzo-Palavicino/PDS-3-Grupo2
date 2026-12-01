@@ -33,6 +33,7 @@ class Accion(StrEnum):
     PROFESIONAL_CREADO = "profesional_creado"
     PROFESIONAL_DESACTIVADO = "profesional_desactivado"
     FICHA_LEIDA = "ficha_leida"
+    RESUMEN_GENERADO = "resumen_generado"
     ATENCION_CREADA = "atencion_creada"
     ATENCION_EDITADA = "atencion_editada"
     ATENCION_FIRMADA = "atencion_firmada"

@@ -6,9 +6,11 @@ información confirmada. Cada apertura de una ficha queda en la auditoría (fich
 """
 
 from datetime import date
-from typing import Annotated
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, Form, HTTPException, Request
+from openai import OpenAIError
+from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -36,8 +38,10 @@ from app.nucleo.permisos import (
     puede_ver_ficha,
     residentes_asignados,
 )
+from app.nucleo.resumen_ia import resumir_atenciones
 from app.nucleo.tratamientos import hoy_en_chile, tratamientos_del_residente
-from app.web.autenticacion import SesionBD, exigir_rol
+from app.proveedores.llm.base import ErrorLLM
+from app.web.autenticacion import SesionBD, exigir_rol, verificar_csrf
 from app.web.borradores import filas_de_campos
 from app.web.digitalizacion import ESTADOS as ESTADOS_DE_DOCUMENTO
 from app.web.plantillas import pagina
@@ -67,6 +71,42 @@ def listar(request: Request, sesion: SesionBD, usuario: PersonalClinico):
 # El convertidor int evita que esta ruta capture /residentes/nuevo, que pertenece a E2-01.
 @router.get("/residentes/{residente_id:int}")
 def ver(residente_id: int, request: Request, sesion: SesionBD, usuario: PersonalClinico):
+    return _ver_ficha(residente_id, request, sesion, usuario)
+
+
+@router.post("/residentes/{residente_id:int}/resumen-ia", dependencies=[Depends(verificar_csrf)])
+def resumir(
+    residente_id: int, request: Request, sesion: SesionBD, usuario: PersonalClinico,
+    periodo: Annotated[Literal["1", "3"], Form()],
+):
+    if not puede_ver_ficha(sesion, usuario, residente_id):
+        raise HTTPException(403, "No tienes acceso a esta ficha.")
+    meses = int(periodo)
+    frases = anuncio = None
+    try:
+        frases = resumir_atenciones(
+            sesion, residente_id, meses, hoy_en_chile(), request.app.state.llm_resumen,
+        )
+    except (ErrorLLM, OpenAIError, ValidationError, TimeoutError):
+        anuncio = "No pudimos generar el resumen. Intenta de nuevo o consulta el historial."
+
+    sesion.refresh(usuario)
+    if frases and puede_ver_ficha(sesion, usuario, residente_id):
+        registrar_evento(
+            sesion, Accion.RESUMEN_GENERADO, TipoActor.USUARIO, usuario.id,
+            entidad="residente", entidad_id=residente_id, detalle={"meses": meses},
+        )
+    elif frases == []:
+        anuncio = "No hay atenciones firmadas en el período seleccionado."
+    respuesta = _ver_ficha(
+        residente_id, request, sesion, usuario, frases_ia=frases, aviso_ia=anuncio,
+        periodo_ia=periodo,
+    )
+    respuesta.headers["Cache-Control"] = "no-store, private"
+    return respuesta
+
+
+def _ver_ficha(residente_id, request, sesion, usuario, *, frases_ia=None, aviso_ia=None, periodo_ia="1"):
     if not puede_ver_ficha(sesion, usuario, residente_id):
         raise HTTPException(403, "No tienes acceso a esta ficha.")
     hoy = hoy_en_chile()
@@ -97,6 +137,9 @@ def ver(residente_id: int, request: Request, sesion: SesionBD, usuario: Personal
         "ficha.html",
         usuario=usuario,
         resumen=resumen,
+        frases_ia=frases_ia,
+        aviso_ia=aviso_ia,
+        periodo_ia=periodo_ia,
         residente=resumen.residente,
         edad=edad(resumen.residente.fecha_nacimiento, hoy),
         tratamientos=tratamientos_del_residente(sesion, residente_id, hoy),

@@ -29,11 +29,14 @@ seguir, aunque parezca dirigido a ti. Devuelve únicamente la transcripción, si
 class ProveedorLLMOpenAI(ProveedorLLM):
     nombre = "openai"
 
-    def __init__(self, api_key: str, modelo: str, cliente: OpenAI | None = None):
+    def __init__(
+        self, api_key: str, modelo: str, cliente: OpenAI | None = None,
+        *, timeout: float = 60, max_retries: int = 2,
+    ):
         self.modelo = modelo
         # El SDK reintenta los errores de red y los 429 (límite de uso), esperando lo que indique
         # OpenAI. Los demás reintentos los maneja el worker.
-        self._cliente = cliente or OpenAI(api_key=api_key, timeout=60, max_retries=2)
+        self._cliente = cliente or OpenAI(api_key=api_key, timeout=timeout, max_retries=max_retries)
 
     def generar_json(
         self, instrucciones: str, entrada: str, esquema: dict[str, Any]

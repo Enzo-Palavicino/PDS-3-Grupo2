@@ -17,13 +17,19 @@ import logging
 import re
 from dataclasses import dataclass
 from datetime import date, datetime
+from enum import StrEnum
 from typing import Any
 from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, Field, ValidationError
 
 from app.modelos import Residente
-from app.nucleo.seudonimizacion import TextoSeudonimizado, normalizar, seudonimizar
+from app.nucleo.seudonimizacion import (
+    Mencion,
+    TextoSeudonimizado,
+    normalizar,
+    seudonimizar,
+)
 from app.proveedores.llm.base import ProveedorLLM
 
 logger = logging.getLogger(__name__)
@@ -100,6 +106,19 @@ class RegistroExtraido(BaseModel):
     ambiguedades: list[Ambiguedad] = []
 
 
+class TipoPagina(StrEnum):
+    REGISTRO_ATENCION = "registro_atencion"
+    INDICACIONES_MEDICAS = "indicaciones_medicas"
+    RECETA = "receta"
+    EXAMEN = "examen"
+    INFORME = "informe"
+    OTRO = "otro"
+
+
+class PaginaExtraida(RegistroExtraido):
+    tipo_pagina: TipoPagina | None = None
+
+
 def esquema_estricto(modelo: type[BaseModel]) -> dict[str, Any]:
     """JSON Schema del modelo en la forma que exige el modo estricto del LLM: todas las
     propiedades obligatorias (las opcionales aceptan null), sin propiedades extra y sin
@@ -127,6 +146,7 @@ def _ajustar_para_modo_estricto(esquema: dict[str, Any]) -> None:
 
 
 ESQUEMA = esquema_estricto(RegistroExtraido)
+ESQUEMA_PAGINA = esquema_estricto(PaginaExtraida)
 
 INSTRUCCIONES = """\
 Extraes los datos de un registro de atención de salud de un niño o niña de 0 a 5 años que vive
@@ -162,6 +182,16 @@ Reglas:
     valor en null; si faltan ambas, deja mediciones en null. No calcules peso ni talla por edad.
 """
 
+INSTRUCCIONES_PAGINA = INSTRUCCIONES + """
+La entrada es la transcripción de una sola página de una carpeta de salud. Clasifica la
+página entera en tipo_pagina. Usa registro_atencion para un registro de atención o control,
+indicaciones_medicas para la hoja de indicaciones médicas, receta para una receta,
+examen para un examen o sus resultados, informe para un informe y otro si reconoces otro
+tipo. Si la página está en blanco o no puedes reconocer el tipo, devuelve null.
+En fecha_atencion usa la fecha principal del documento, nunca la fecha de nacimiento
+ni la de un próximo control. La clasificación solo es una sugerencia para la revisión.
+"""
+
 DIAS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
 NIVELES = {
     "sala_cuna_menor": "sala cuna menor",
@@ -182,6 +212,7 @@ class ResultadoExtraccion:
     salida: dict[str, Any]  # lo que devolvió el LLM, tal cual, para el historial
     proveedor: str
     modelo: str
+    menciones: tuple[Mencion, ...] = ()
 
 
 def extraer_registro(
@@ -190,6 +221,8 @@ def extraer_registro(
     especialidad: str,
     referencia: datetime | None,
     llm: ProveedorLLM,
+    *,
+    pagina_historica: bool = False,
 ) -> ResultadoExtraccion:
     """Seudonimiza el texto, le pide los campos al LLM y valida su respuesta.
 
@@ -198,7 +231,7 @@ def extraer_registro(
     """
     seudonimizado = seudonimizar(texto, residentes)
     entrada = armar_entrada(seudonimizado.texto, residentes, especialidad, referencia)
-    registro, salida, modelo = _pedir_registro(llm, entrada)
+    registro, salida, modelo = _pedir_registro(llm, entrada, pagina_historica)
 
     # Las ambigüedades sobre el residente las decide el sistema, no el LLM.
     ambiguedades = [a for a in registro.ambiguedades if a.campo != "residente"]
@@ -217,6 +250,7 @@ def extraer_registro(
         salida=salida,
         proveedor=llm.nombre,
         modelo=modelo,
+        menciones=seudonimizado.menciones,
     )
 
 
@@ -253,13 +287,19 @@ def _edad(nacimiento: date, hoy: date) -> str:
     return f"{meses // 12} años"
 
 
-def _pedir_registro(llm: ProveedorLLM, entrada: str) -> tuple[RegistroExtraido, Any, str]:
+def _pedir_registro(
+    llm: ProveedorLLM, entrada: str, pagina_historica: bool,
+) -> tuple[RegistroExtraido, Any, str]:
+    if pagina_historica:
+        instrucciones, esquema, modelo = INSTRUCCIONES_PAGINA, ESQUEMA_PAGINA, PaginaExtraida
+    else:
+        instrucciones, esquema, modelo = INSTRUCCIONES, ESQUEMA, RegistroExtraido
     # Si la respuesta no cumple el esquema, se pide una vez más antes de rendirse.
     for intento in (1, 2):
-        resultado = llm.generar_json(INSTRUCCIONES, entrada, ESQUEMA)
+        resultado = llm.generar_json(instrucciones, entrada, esquema)
         try:
             salida = json.loads(resultado.texto)
-            return RegistroExtraido.model_validate(salida), salida, resultado.modelo
+            return modelo.model_validate(salida), salida, resultado.modelo
         except (ValueError, ValidationError):
             # Solo el número de intento: la respuesta trae datos del registro.
             logger.warning("El LLM devolvió una respuesta inválida (intento %s de 2)", intento)

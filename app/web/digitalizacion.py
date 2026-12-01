@@ -2,11 +2,12 @@
 
 import logging
 from datetime import date
+from math import ceil
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import JSONResponse, RedirectResponse, Response
-from sqlalchemy import select
+from sqlalchemy import String, and_, cast, select
 from starlette.datastructures import FormData
 
 from app.logs import trazas_habilitadas
@@ -14,16 +15,22 @@ from app.modelos import (
     Adjunto,
     DocumentoHistorico,
     EstadoDocumento,
+    EventoAuditoria,
     Residente,
     Rol,
     TipoActor,
     UsuarioWeb,
 )
-from app.nucleo.adjuntos import TAMANO_MAXIMO_BYTES, ArchivoNoPermitido, leer_adjunto
+from app.nucleo.adjuntos import ArchivoNoPermitido, leer_adjunto
 from app.nucleo.atenciones import ErrorDeAtencion
 from app.nucleo.auditoria import Accion, registrar_evento
-from app.nucleo.digitalizacion import posibles_duplicados
-from app.nucleo.documentos import MAXIMO_ARCHIVOS, MAXIMO_LOTE_BYTES, subir_documento
+from app.nucleo.digitalizacion import (
+    ESTADOS_PENDIENTES,
+    OTRO_RESIDENTE,
+    posibles_duplicados,
+)
+from app.nucleo.documentos import subir_carpeta
+from app.nucleo.extraccion import TipoPagina
 from app.nucleo.pdf import imagen_del_pdf
 from app.nucleo.revision_documentos import (
     DocumentoDuplicado,
@@ -31,6 +38,7 @@ from app.nucleo.revision_documentos import (
     descartar_documento,
     verificar_documento,
 )
+from app.nucleo.tratamientos import hoy_en_chile
 from app.web.autenticacion import SesionBD, exigir_rol, verificar_csrf
 from app.web.formulario_documentos import campos_del_formulario, filas_de_edicion
 from app.web.plantillas import pagina
@@ -39,13 +47,28 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/digitalizacion")
 EncargadaSalud = Annotated[UsuarioWeb, Depends(exigir_rol(Rol.ENCARGADA_SALUD))]
 ESTADOS = {
-    "subido": "Subido",
-    "leido": "Procesando",
-    "procesando": "Procesando",
-    "por_revisar": "Por revisar",
-    "incorporado": "Incorporado",
-    "error": "Error",
+    "subido": "En espera de lectura",
+    "leido": "En espera de lectura",
+    "por_revisar": "Lista para revisar",
+    "incorporado": "Guardada en la ficha",
+    "error": "No pudimos leerla",
     "descartado": "Descartado",
+}
+ESTADOS_REVISABLES = {EstadoDocumento.POR_REVISAR, EstadoDocumento.ERROR}
+TIPOS_PAGINA = {
+    TipoPagina.REGISTRO_ATENCION: "Registro de atención",
+    TipoPagina.INDICACIONES_MEDICAS: "Indicaciones médicas",
+    TipoPagina.RECETA: "Receta",
+    TipoPagina.EXAMEN: "Examen",
+    TipoPagina.INFORME: "Informe",
+    TipoPagina.OTRO: "Otro",
+}
+SALIDAS_SUGERIDAS = {
+    TipoPagina.REGISTRO_ATENCION: "atencion",
+    TipoPagina.INDICACIONES_MEDICAS: "atencion",
+    TipoPagina.RECETA: "documento",
+    TipoPagina.EXAMEN: "documento",
+    TipoPagina.INFORME: "documento",
 }
 
 
@@ -61,30 +84,68 @@ def _documentos(sesion, residente_id):
     filas = sesion.execute(
         select(
             DocumentoHistorico.id,
-            DocumentoHistorico.adjunto_id,
-            DocumentoHistorico.tipo_documento,
-            DocumentoHistorico.fecha_original,
             DocumentoHistorico.estado,
-            DocumentoHistorico.intentos,
             Adjunto.nombre_archivo,
+            EventoAuditoria.detalle,
         )
         .join(Adjunto, Adjunto.id == DocumentoHistorico.adjunto_id)
+        .outerjoin(EventoAuditoria, and_(
+            EventoAuditoria.entidad == "documento_historico",
+            EventoAuditoria.entidad_id == cast(DocumentoHistorico.id, String),
+            EventoAuditoria.accion == Accion.DOCUMENTO_SUBIDO,
+        ))
         .where(DocumentoHistorico.residente_id == residente_id)
-        .order_by(DocumentoHistorico.id.desc())
+        .order_by(DocumentoHistorico.id)
     ).all()
     return [
         {
             "id": f.id,
-            "adjunto_id": f.adjunto_id,
             "nombre": f.nombre_archivo,
-            "tipo": f.tipo_documento or "Sin tipo",
-            "fecha": str(f.fecha_original)
-            if f.fecha_original
-            else "Sin fecha conocida",
             "estado": ESTADOS.get(f.estado, "Pendiente"),
-            "intentos": f.intentos,
+            "leyendo": f.estado in ESTADOS_PENDIENTES,
+            "revisable": f.estado in ESTADOS_REVISABLES,
+            "error": f.estado == EstadoDocumento.ERROR,
+            "lote": (f.detalle or {}).get("lote_id") or f"doc-{f.id}",
+            "numero_pagina": (f.detalle or {}).get("numero_pagina", 1),
         }
         for f in filas
+    ]
+
+
+def _url_carpeta(residente_id: int, lote: str | None = None) -> str:
+    url = f"/digitalizacion?residente_id={residente_id}&revisar=1"
+    return f"{url}&lote={lote}" if lote else url
+
+
+def _seguimiento(sesion, residente_id, lote_id):
+    lotes = {}
+    for documento in _documentos(sesion, residente_id):
+        lotes.setdefault(documento["lote"], []).append(documento)
+    seleccionado = lote_id or next(
+        (lote for lote, paginas in reversed(lotes.items()) if any(
+            d["leyendo"] or d["revisable"] for d in paginas
+        )),
+        next(reversed(lotes), None),
+    )
+    if lote_id is not None and lote_id not in lotes:
+        raise HTTPException(404, "No encontramos esa carga en esta carpeta.")
+    documentos = lotes.get(seleccionado, [])
+    leyendo = sum(d["leyendo"] for d in documentos)
+    errores = sum(d["error"] for d in documentos)
+    minutos = ceil(leyendo * 14 / 60)
+    resumen = {
+        "total": len(documentos),
+        "listas": len(documentos) - leyendo - errores,
+        "leyendo": leyendo,
+        "errores": errores,
+        "duracion": (
+            "cerca de 1 minuto" if minutos == 1 else f"unos {minutos} minutos"
+        ),
+        "primera": next((d["id"] for d in documentos if d["revisable"]), None),
+    }
+    return documentos, resumen, seleccionado, [
+        {"id": lote, "nombre": paginas[0]["nombre"], "total": len(paginas)}
+        for lote, paginas in reversed(lotes.items())
     ]
 
 
@@ -94,28 +155,36 @@ def _pagina(
     usuario,
     residente_id=None,
     error=None,
-    valores=None,
     status_code=200,
+    revisar=False,
+    lote=None,
 ):
     residente = _residente(sesion, residente_id) if residente_id is not None else None
     # Vincula la confirmación del formulario al residente que se mostró en pantalla.
-    if residente:
+    if residente and not revisar:
         request.session["digitalizacion_residente"] = residente.id
+    documentos, avance, lote, cargas = (
+        _seguimiento(sesion, residente.id, lote) if residente else ([], {}, None, [])
+    )
     respuesta = pagina(
         request,
         "digitalizacion.html",
         usuario=usuario,
-        residentes=list(
+        residentes=[] if residente else list(
             sesion.scalars(
                 select(Residente).order_by(Residente.apellidos, Residente.nombres)
             )
         ),
         residente=residente,
-        documentos=_documentos(sesion, residente_id) if residente else [],
-        valores=valores or {},
+        documentos=documentos,
+        avance=avance,
+        lote=lote,
+        cargas=cargas,
+        revisar=revisar,
+        carpeta=_url_carpeta(residente_id) if residente else None,
         error=error,
         status_code=status_code,
-        exito=request.session.pop("digitalizacion_exito", None),
+        exito=request.session.pop("digitalizacion_aviso", None),
     )
     respuesta.headers["Cache-Control"] = "no-store"
     return respuesta
@@ -127,15 +196,20 @@ def listar(
     sesion: SesionBD,
     usuario: EncargadaSalud,
     residente_id: int | None = None,
+    revisar: bool = False,
+    lote: str | None = None,
 ):
-    return _pagina(request, sesion, usuario, residente_id)
+    return _pagina(request, sesion, usuario, residente_id, revisar=revisar, lote=lote)
 
 
 @router.get("/estados")
-def estados(sesion: SesionBD, usuario: EncargadaSalud, residente_id: int):
+def estados(
+    sesion: SesionBD, usuario: EncargadaSalud, residente_id: int, lote: str | None = None,
+):
     _residente(sesion, residente_id)
+    documentos, avance, _, _ = _seguimiento(sesion, residente_id, lote)
     return JSONResponse(
-        {"documentos": _documentos(sesion, residente_id)},
+        {"documentos": documentos, "avance": avance},
         headers={"Cache-Control": "no-store, private"},
     )
 
@@ -147,11 +221,8 @@ def subir(
     usuario: EncargadaSalud,
     residente_id: Annotated[int, Form()],
     archivos: Annotated[list[UploadFile], File()],
-    tipo_documento: Annotated[str, Form()] = "",
-    fecha_original: Annotated[str, Form()] = "",
     confirmar_identidad: Annotated[bool, Form()] = False,
 ):
-    valores = {"tipo_documento": tipo_documento, "fecha_original": fecha_original}
     try:
         _residente(sesion, residente_id)
         if (
@@ -159,31 +230,13 @@ def subir(
             or request.session.get("digitalizacion_residente") != residente_id
         ):
             raise ValueError(
-                "Selecciona al residente y confirma su identidad antes de subir documentos."
+                "Elige al niño o niña y confirma que es su carpeta antes de subir los archivos."
             )
-        if not 1 <= len(archivos) <= MAXIMO_ARCHIVOS:
-            raise ValueError("Selecciona entre 1 y 10 archivos por carga.")
-        try:
-            fecha = date.fromisoformat(fecha_original) if fecha_original else None
-        except ValueError:
-            raise ValueError(
-                "Indica una fecha original válida o deja el campo vacío."
-            ) from None
-        total = 0
-        for archivo in archivos:
-            contenido = archivo.file.read(TAMANO_MAXIMO_BYTES + 1)
-            total += len(contenido)
-            if total > MAXIMO_LOTE_BYTES:
-                raise ValueError("La carga completa no puede superar 50 MB.")
-            subir_documento(
-                sesion,
-                residente_id,
-                contenido,
-                archivo.filename or "documento",
-                tipo_documento,
-                usuario,
-                fecha,
-            )
+        lote = subir_carpeta(
+            sesion, residente_id,
+            [(archivo.filename or "documento", archivo.file) for archivo in archivos],
+            usuario,
+        )
         sesion.commit()  # el worker solo se avisa después de persistir todo el lote
     except (ValueError, ArchivoNoPermitido) as exc:
         sesion.rollback()
@@ -193,19 +246,13 @@ def subir(
             usuario,
             residente_id,
             error=str(exc),
-            valores=valores,
             status_code=400,
         )
     finally:
         for archivo in archivos:
             archivo.file.close()
     avisar_documentos_pendientes(request)
-    request.session["digitalizacion_exito"] = (
-        f"{len(archivos)} documento(s) guardado(s) y en cola para procesar."
-    )
-    return RedirectResponse(
-        f"/digitalizacion?residente_id={residente_id}", status_code=303
-    )
+    return RedirectResponse(_url_carpeta(residente_id, lote), status_code=303)
 
 
 def avisar_documentos_pendientes(request: Request) -> None:
@@ -235,18 +282,75 @@ def _documento(sesion: SesionBD, documento_id: int) -> DocumentoHistorico:
     return documento
 
 
+def _fecha_del_campo(valor: str | None) -> date | None:
+    try:
+        return date.fromisoformat(valor) if valor else None
+    except (TypeError, ValueError):
+        return None
+
+
+def _carga_de_la_pagina(documentos, documento):
+    actual = next(d for d in documentos if d["id"] == documento.id)
+    return actual, [d for d in documentos if d["lote"] == actual["lote"]]
+
+
+def _continuar(sesion, documento, destino_anterior):
+    documentos = _documentos(sesion, documento.residente_id)
+    actual, carga = _carga_de_la_pagina(documentos, documento)
+    posicion = carga.index(actual)
+    otras_cargas = [d for d in documentos if d["lote"] != actual["lote"]]
+    siguientes = carga[posicion + 1:] + carga[:posicion] + otras_cargas
+    pagina_siguiente = next((d["id"] for d in siguientes if d["revisable"]), None)
+    if pagina_siguiente is not None:
+        return f"/digitalizacion/{pagina_siguiente}"
+    if actual["lote"].startswith("doc-"):
+        return destino_anterior
+    return _url_carpeta(documento.residente_id, actual["lote"])
+
+
 def _revision(
     request, sesion, usuario, documento, error=None, formulario: FormData | None = None,
-    status_code=200, duplicados=None,
+    status_code=200, duplicados=None, salida_elegida=None,
 ):
+    residente = _residente(sesion, documento.residente_id)
+    actual, carga = _carga_de_la_pagina(_documentos(sesion, residente.id), documento)
+    campos = documento.campos or {}
+    fecha = _fecha_del_campo(
+        formulario.get("fecha_atencion.valor") if formulario is not None
+        else (campos.get("fecha_atencion") or {}).get("valor")
+    )
+    ambiguedades = documento.ambiguedades or []
+    posible_otro_nino = any(
+        dato.get("campo") == "residente" and dato.get("motivo") == OTRO_RESIDENTE
+        for dato in ambiguedades
+    )
+    tipo = (documento.salida or {}).get("tipo_pagina")
+    tipo = tipo if isinstance(tipo, str) else None
+    fecha_por_confirmar = fecha is not None and (
+        fecha > hoy_en_chile() or (
+            residente.fecha_nacimiento is not None and fecha < residente.fecha_nacimiento
+        )
+    )
+    nombre_origen = actual["nombre"]
+    if nombre_origen.endswith(".pdf"):
+        nombre_origen += f" · Página {actual['numero_pagina']} del PDF"
     respuesta = pagina(
         request, "documento_revisar.html", usuario=usuario, documento=documento,
-        residente=_residente(sesion, documento.residente_id),
+        residente=residente,
+        titulo_revision=f"Página {carga.index(actual) + 1} de {len(carga)}",
+        nombre_origen=nombre_origen,
+        volver_a_carpeta=_url_carpeta(residente.id, actual["lote"]),
+        exito=request.session.pop("digitalizacion_aviso", None),
         adjunto=sesion.get(Adjunto, documento.adjunto_id),
         verificador=sesion.get(UsuarioWeb, documento.revisado_por) if documento.revisado_por else None,
-        secciones=filas_de_edicion(documento.campos or {}, formulario),
+        secciones=filas_de_edicion(campos, formulario),
+        fecha_por_confirmar=fecha_por_confirmar,
+        posible_otro_nino=posible_otro_nino,
+        tipo_sugerido=TIPOS_PAGINA.get(tipo),
+        salida_sugerida=SALIDAS_SUGERIDAS.get(tipo),
+        salida_elegida=salida_elegida or SALIDAS_SUGERIDAS.get(tipo),
         duplicados=documento.posibles_duplicados if duplicados is None else duplicados,
-        estado=ESTADOS[documento.estado], error=error, valores=formulario or {},
+        estado=ESTADOS.get(documento.estado, "Guardada"), error=error, valores=formulario or {},
         puede_editar=documento.estado == EstadoDocumento.POR_REVISAR,
         puede_descartar=documento.estado in (EstadoDocumento.POR_REVISAR, EstadoDocumento.ERROR),
         status_code=status_code,
@@ -263,7 +367,7 @@ def revisar(documento_id: int, request: Request, sesion: SesionBD, usuario: Enca
         campos = documento.campos or {}
         fecha = (campos.get("fecha_atencion") or {}).get("valor")
         duplicados = posibles_duplicados(
-            sesion, documento.residente_id, date.fromisoformat(fecha) if fecha else None,
+            sesion, documento.residente_id, _fecha_del_campo(fecha),
             [d["valor"] for d in campos.get("diagnosticos", []) if d.get("valor")],
         )
     registrar_evento(
@@ -318,9 +422,12 @@ async def incorporar(
             request, sesion, usuario, documento, error=str(error), formulario=formulario,
             status_code=409 if isinstance(error, (DocumentoNoRevisable, DocumentoDuplicado)) else 400,
             duplicados=error.ids if isinstance(error, DocumentoDuplicado) else None,
+            salida_elegida="atencion",
         )
+    request.session["digitalizacion_aviso"] = "Listo, guardamos la página en la ficha."
     return RedirectResponse(
-        f"/residentes/{atencion.residente_id}#atencion-{atencion.id}", status_code=303
+        _continuar(sesion, documento, f"/residentes/{atencion.residente_id}#atencion-{atencion.id}"),
+        status_code=303,
     )
 
 
@@ -339,5 +446,9 @@ def descartar(
             request, sesion, usuario, documento, error=str(error),
             formulario=FormData({"motivo": motivo}),
             status_code=409 if isinstance(error, DocumentoNoRevisable) else 400,
+            salida_elegida="descartar",
         )
-    return RedirectResponse(f"/digitalizacion/{documento.id}", status_code=303)
+    request.session["digitalizacion_aviso"] = "Listo, descartamos la página."
+    return RedirectResponse(
+        _continuar(sesion, documento, f"/digitalizacion/{documento.id}"), status_code=303
+    )

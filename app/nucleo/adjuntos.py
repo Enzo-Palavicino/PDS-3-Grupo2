@@ -26,15 +26,15 @@ class ArchivoNoPermitido(Exception):
     """Archivo vacío, demasiado grande o formato no admitido según sus bytes."""
 
 
-def detectar_mime(contenido: bytes) -> str:
+def detectar_mime(contenido: bytes, *, maximo_bytes: int = TAMANO_MAXIMO_BYTES) -> str:
     """Reconoce firmas binarias y marcadores de cierre, no extensión ni MIME del cliente.
 
     Es identificación de formato, no un análisis antivirus ni validación de cada objeto PDF.
     """
     if not contenido:
         raise ArchivoNoPermitido("El archivo está vacío.")
-    if len(contenido) > TAMANO_MAXIMO_BYTES:
-        raise ArchivoNoPermitido("El archivo supera el máximo de 10 MB.")
+    if len(contenido) > maximo_bytes:
+        raise ArchivoNoPermitido(f"El archivo supera el máximo de {maximo_bytes // (1024 * 1024)} MB.")
     if (
         contenido.startswith(b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR")
         and len(contenido) >= 45
@@ -98,6 +98,8 @@ def guardar_adjunto(
     atencion_id: int | None = None,
     emisor: str | None = None,
     fecha_emision: date | None = None,
+    *,
+    maximo_bytes: int = TAMANO_MAXIMO_BYTES,
 ) -> Adjunto:
     """Agrega a la ficha o atención (incluso firmada), sin alterar su contenido ni firma.
 
@@ -111,7 +113,7 @@ def guardar_adjunto(
         raise ValueError("Selecciona un tipo de documento válido.") from None
     if emisor is not None and len(emisor.strip()) > 200:
         raise ValueError("El emisor admite hasta 200 caracteres.")
-    mime = detectar_mime(contenido)
+    mime = detectar_mime(contenido, maximo_bytes=maximo_bytes)
     adjunto = Adjunto(
         residente_id=residente_id,
         atencion_id=atencion_id,

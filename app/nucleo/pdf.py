@@ -1,5 +1,6 @@
-"""Validación y rasterización local de PDF históricos de una sola página."""
+"""Validación, separación y rasterización local de PDF históricos."""
 
+from collections.abc import Iterator
 from contextlib import closing
 from io import BytesIO
 from math import isfinite
@@ -29,6 +30,38 @@ def validar_pdf(contenido: bytes) -> None:
     except pdfium.PdfiumError:
         raise ArchivoNoPermitido(
             "No se pudo abrir el PDF. Debe ser válido y no estar protegido con contraseña."
+        ) from None
+
+
+def paginas_del_pdf(contenido: bytes, maximo_paginas: int) -> Iterator[bytes]:
+    """Separa el PDF conservando el orden y devuelve cada página como un PDF independiente."""
+    try:
+        with _PDFIUM:
+            pdf = pdfium.PdfDocument(contenido)
+        try:
+            with _PDFIUM:
+                cantidad = len(pdf)
+            if not cantidad:
+                raise ArchivoNoPermitido("El PDF no tiene páginas. Elige otro archivo.")
+            if cantidad > maximo_paginas:
+                raise ArchivoNoPermitido(
+                    "La carga supera las 60 páginas. Divide el PDF o sube los archivos en partes."
+                )
+            if cantidad == 1:
+                yield contenido
+                return
+            for indice in range(cantidad):
+                with _PDFIUM, pdfium.PdfDocument.new() as pagina:
+                    pagina.import_pages(pdf, pages=[indice])
+                    salida = BytesIO()
+                    pagina.save(salida)
+                yield salida.getvalue()
+        finally:
+            with _PDFIUM:
+                pdf.close()
+    except pdfium.PdfiumError:
+        raise ArchivoNoPermitido(
+            "No pudimos leer el PDF. Ábrelo sin contraseña y vuelve a guardarlo antes de subirlo."
         ) from None
 
 
