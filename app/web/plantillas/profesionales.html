@@ -27,7 +27,7 @@
   {{ field("buscar", "Buscar por nombre", type="search", value=buscar, id="filtro-nombre") }}
   {{ select("especialidad", "Especialidad", opciones_especialidad, selected=especialidad, id="filtro-especialidad") }}
   {{ select("estado", "Estado", [("", "Todos"), ("activo", "Activos"), ("desactivado", "Desactivados")], selected=estado, id="filtro-estado") }}
-  <div class="admin-filters__actions"><button class="btn btn--primary">Filtrar</button><a class="btn btn--neutral" href="/profesionales">Limpiar</a></div>
+  <div class="admin-filters__actions"><button class="btn btn--secondary">Filtrar</button><a class="btn btn--neutral" href="/profesionales">Limpiar</a></div>
 </form>
 <p role="status">{{ profesionales | length }} de {{ total }} profesionales</p>
 <div class="card admin-table-scroll">

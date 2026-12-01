@@ -13,6 +13,9 @@ h3 { font: var(--text-h3); }
 ul, ol { margin: 0; padding: 0; }
 img, svg { display: block; }
 button, input, select { font: inherit; color: inherit; }
+/* Con letra de 18 px, el selector de archivos mide más de 375 px: en el celular ocupa el ancho de
+   su caja (max-width no basta, porque no limita el ancho mínimo que aporta al formulario). */
+@media (max-width: 600px) { input[type="file"] { width: 100%; } }
 code, .mono { font-family: var(--font-mono); }
 strong { font-weight: 600; }
 

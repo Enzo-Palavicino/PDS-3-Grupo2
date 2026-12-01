@@ -29,7 +29,7 @@ La verificación de un registro histórico no es una firma médica nueva.
 {% endcall %}
 {% endif %}
 {% if documento.atencion_id %}
-<p><a class="btn btn--primary" href="/residentes/{{ residente.id }}#atencion-{{ documento.atencion_id }}">Ver atención digitalizada en la ficha</a></p>
+<p><a class="btn {{ 'btn--secondary' if puede_editar else 'btn--primary' }}" href="/residentes/{{ residente.id }}#atencion-{{ documento.atencion_id }}">Ver atención digitalizada en la ficha</a></p>
 {% endif %}
 {% if verificador %}<p>Revisado por {{ verificador.usuario }} el {{ documento.revisado_en | hora_chile }}.</p>{% endif %}
 {% if documento.motivo_descarte %}<p><strong>Motivo del descarte:</strong> {{ documento.motivo_descarte }}</p>{% endif %}

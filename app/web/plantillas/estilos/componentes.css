@@ -52,8 +52,8 @@
 .btn--neutral:disabled, .btn--danger:disabled {
   background: var(--color-surface-subtle); border-color: var(--color-border);
 }
-.btn--sm { height: 32px; padding: 0 10px; font-size: .875rem; gap: 6px; }
-.btn--lg { height: var(--control-h-touch); font-size: 1rem; }
+.btn--sm { height: var(--control-h); padding: 0 var(--space-3); font-size: 1rem; gap: 6px; }
+.btn--lg { height: var(--control-h-lg); font-size: 1.125rem; }
 .btn--block { width: 100%; }
 /* Enviando (JS progresivo): sigue siendo el mismo botón, sin doble envío. */
 .btn[aria-disabled="true"] { cursor: progress; pointer-events: none; opacity: .85; }
@@ -72,8 +72,8 @@
   .btn__spinner { animation: girar 1.6s linear infinite, aparecer 150ms var(--ease-out); }
 }
 @media (max-width: 600px) {
-  .btn, .btn--sm { height: var(--control-h-touch); font-size: 1rem; }
-  .btn--lg { height: 3rem; }
+  /* El texto puede ocupar dos líneas en pantallas angostas en vez de desbordar. */
+  .btn { height: auto; min-height: var(--control-h-touch); white-space: normal; text-align: center; }
 }
 
 /* FormField · TextField · PasswordField · Select ------------------------------------------- */
@@ -83,7 +83,7 @@
   width: 100%; height: var(--control-h); padding: 0 var(--space-3);
   background: var(--color-surface); color: var(--color-text);
   border: 1px solid var(--color-border-strong); border-radius: var(--radius-md);
-  font: 400 .9375rem/1.25rem var(--font-sans);
+  font: 400 1.0625rem/1.5rem var(--font-sans);
   transition: border-color var(--duration-fast) var(--ease-standard);
 }
 @media (hover: hover) and (pointer: fine) { .field__control:hover { border-color: var(--color-text-secondary); } }
@@ -94,15 +94,14 @@
 }
 .field__help { font: var(--text-meta); color: var(--color-text-secondary); }
 .field__error { display: flex; gap: 6px; align-items: center; font: var(--text-meta); color: var(--color-danger); }
-.field--lg .field__control { height: var(--control-h-touch); font-size: 1rem; }
+.field--lg .field__control { height: var(--control-h-lg); font-size: 1.125rem; }
 .select { position: relative; display: block; }
 .select .field__control { appearance: none; -webkit-appearance: none; padding-right: 36px; cursor: pointer; }
 .select__chevron { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); pointer-events: none; }
 .field--inline { flex-direction: row; align-items: center; gap: var(--space-2); }
-.field--inline .field__label { font: 500 .8125rem/1.2 var(--font-sans); color: var(--color-text-secondary); }
+.field--inline .field__label { font: 500 .9375rem/1.2 var(--font-sans); color: var(--color-text-secondary); }
 @media (max-width: 600px) {
-  .field__control { height: var(--control-h-touch); font-size: 1rem; } /* 16 px: iOS no hace zoom */
-  .field--lg .field__control { height: 3rem; }
+  .field__control { height: var(--control-h-touch); } /* ≥16 px: iOS no hace zoom */
 }
 
 /* Card ------------------------------------------------------------------------------------ */
@@ -182,7 +181,7 @@
 /* PageHeader · SectionHeader · BackLink ----------------------------------------------------- */
 .page-header { display: flex; flex-direction: column; gap: 6px; }
 .page-header__title { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-3); }
-.page-header__desc { font: 400 .9375rem/1.5 var(--font-sans); color: var(--color-text-secondary); max-width: 760px; }
+.page-header__desc { font: 400 1.0625rem/1.5 var(--font-sans); color: var(--color-text-secondary); max-width: 760px; }
 .section { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
 .section-header { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-4); flex-wrap: wrap; }
 .section-header h2 { flex: none; }
@@ -193,7 +192,7 @@
 }
 @media (hover: hover) and (pointer: fine) { .back-link:hover { text-decoration: underline; } }
 @media (max-width: 600px) {
-  .page-header__desc { font-size: .875rem; }
+  .page-header__desc { font-size: 1rem; }
   .back-link { min-height: 44px; font-size: .9375rem; }
   .section-header h2 { font-size: 1.125rem; line-height: 1.625rem; }
 }
